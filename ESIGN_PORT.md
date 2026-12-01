@@ -59,8 +59,8 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
 
 ### 1.5.1 验证记录
 
-构建 run [`46696963002`](https://github.com/m9DbaddE/LiveContainer-ESign/actions/runs/46696963002)
-（commit `2517b6f`）全部步骤 success，产物逐项核验：
+构建 run [`46703410092`](https://github.com/m9DbaddE/LiveContainer-ESign/actions/runs/46703410092)
+（commit `0455569`）全部步骤 success，产物逐项核验：
 
 - `Payload/LiveContainer.app/Frameworks/LCGridLayout.dylib` — 192,848 字节，Mach-O `MH_DYLIB`、
   arm64、`LC_BUILD_VERSION platform=iOS minos=15.0`，含 `LCGridLayout`／`Host gate passed` 字符串
@@ -71,7 +71,14 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
   `[LC] Failed to load bundled host plugin %@: %s`、`LCGridLayout.dylib`、`LCFloatingMenu.dylib`、
   `LCBundledPluginsDisabled`
 - ESign 源相关符号与本地化仍在（`lc.sources.unlock`、`ESignSourcesView`）
-- Release 资产重新下载后 SHA-256 与本地一致（`d281bba5…10b8`）
+- 四个可执行文件都带 entitlements（`entitlements_check.py` 解析 `LC_CODE_SIGNATURE` 的 SuperBlob）：
+  `LiveContainer` / `LiveProcess` 含 `com.apple.security.application-groups`（`group.com.SideStore.SideStore`、
+  `group.com.rileytestut.AltStore`）、`keychain-access-groups`（128 个 `…com.kdt.livecontainer.shared[.N]`）、
+  `application-identifier`、`team-identifier`、`get-task-allow`、healthkit 与 increased-memory-limit；
+  `LaunchAppExtension` / `ShareExtension` 含同样的两个 App Group
+- IPA 内没有 `Documents/Tweaks` 条目，`LiveContainerShared` 里是 `[LC] Loaded bundled host plugin %@`
+  而不是旧的复制逻辑，证明两个插件只 `dlopen` 进宿主、不落全局 tweak 目录
+- 包体 5,807,106 字节，SHA-256 `cfdefe90…c6a4`
 
 ### 1.5.2 下载
 
