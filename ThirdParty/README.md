@@ -42,10 +42,12 @@ git clone --depth 1 --branch lcss-original https://github.com/dompling/LC-SS-wid
 
 `LiveContainer/LCBootstrap.m`：
 
-1. `LCLoadTweaksToSelf` 未显式设置时默认开启；
-2. `LCInstallBundledHostPlugins()` 把 `Frameworks/` 里的两个 dylib 复制到宿主 tweak
-   目录（独立包 `Documents/Tweaks`，共享包 `AppGroup/LiveContainer/Tweaks`）；
-3. 随后 `dlopen Frameworks/TweakLoader.dylib`，由 `TweakLoader` 统一加载（先
-   `CydiaSubstrate`，再目录内所有 dylib）。
+1. `LCLoadBundledHostPlugins()` 在 SwiftUI 框架加载之后、`main` 之前执行：
+   先 `dlopen Frameworks/CydiaSubstrate.framework/CydiaSubstrate`，再依次
+   `dlopen Frameworks/LCGridLayout.dylib`、`Frameworks/LCFloatingMenu.dylib`；
+2. 两个 dylib **不会**被复制进 `Documents/Tweaks`（全局 tweak 目录），
+   所以 TweakLoader 不会把它们注入到任何 Guest —— 它们只存在于宿主进程；
+3. 上游的 `LCLoadTweaksToSelf`（把用户 tweaks 注入宿主）保持默认关闭；
+4. 如需停用内置插件，写入 UserDefaults `LCBundledPluginsDisabled = YES`。
 
-因此首次启动即注入，用户也能在 Tweaks 页看到并停用/删除它们。
+日志里可以看到 `[LC] Loaded bundled host plugin <name>`。

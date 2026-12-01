@@ -39,17 +39,20 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
 | LCGridLayout | [Kan9e/LCGridLayout](https://github.com/Kan9e/LCGridLayout) | v24（`433bc9d`） | 把「我的应用」列表换成桌面式图标网格：4/5 列、名称显隐、拖动排序、长按菜单、底部长按计数、自定义背景、顶部「恢复原生」 |
 | LCFloatingMenu | [dompling/LC-SS-widget-export](https://github.com/dompling/LC-SS-widget-export)（`lcss-original`） | 1.0.48（`db53c8a`） | 侧边悬浮玻璃抽屉：返回 LiveContainer、重启、切换 Guest、内置设置与诊断日志 |
 
-注入方式（源码级，非改包）：
+注入方式（源码级，非改包，且**只进宿主进程**）：
 
 1. 两个 dylib 由 `ThirdParty/build-plugins.sh` 用上游自带脚本编译（LCGridLayout 用 `scripts/build.sh`；
    LCFloatingMenu 用 `LCOrbit/Build/build.sh`，失败时回退到等价的直编命令），产物放在
    `LiveContainer.app/Frameworks/`。
-2. `LCBootstrap.m` 新增 `LCInstallBundledHostPlugins()`：宿主启动时把这两个 dylib
-   复制进 LC 的宿主 tweak 目录（独立包 `Documents/Tweaks`，共享包 `AppGroup/LiveContainer/Tweaks`），
-   随后照常 `dlopen TweakLoader.dylib`，由 TweakLoader 统一加载（含 CydiaSubstrate）。
-3. `LCLoadTweaksToSelf` 在未显式设置时默认开启（设置页开关默认值同步改为开），
-   因此首次启动即注入；用户仍可在 Tweaks 列表里停用/删除。
-4. dylib 位于 `Frameworks/`，侧载工具（AltStore / SideStore / 轻松签）重签整包时会用真实证书
+2. `LCBootstrap.m` 的 `LCLoadBundledHostPlugins()` 在 SwiftUI 加载之后、`main` 调用之前
+   直接 `dlopen` 这两个 dylib（先 `dlopen CydiaSubstrate`，满足悬浮菜单的 hook 需求）。
+   它们**不进入 `Documents/Tweaks`（全局 tweak 目录）**，也不会被 TweakLoader 注入到任何 Guest：
+   `LCGridLayout` / `LCFloatingMenu` 都是宿主 UI 插件，只应在 LiveContainer 自己的界面里生效。
+3. 宿主 tweak 注入仍由上游的 `LCLoadTweaksToSelf` 开发者开关控制，默认关闭（保持上游行为），
+   与内置插件互不影响。
+4. 需要临时停用内置插件时，写入 UserDefaults `LCBundledPluginsDisabled = YES` 即可，
+   启动日志会输出 `[LC] Bundled host plugins disabled by preference`。
+5. dylib 位于 `Frameworks/`，侧载工具（AltStore / SideStore / 轻松签）重签整包时会用真实证书
    递归重签，满足 iOS 对 dlopen 库签名校验的要求。
 
 上游源码以 vendored 形式放在 `ThirdParty/`（记录于 `ThirdParty/SOURCES.json`），需要跟随时替换目录即可。
@@ -64,8 +67,9 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
 - `Payload/LiveContainer.app/Frameworks/LCFloatingMenu.dylib` — 1,130,256 字节，`MH_DYLIB`、
   arm64、`platform=iOS minos=16.0`，含 `LCFloatingMenu`／`LCOrbit` 字符串
 - `Frameworks/LiveContainerShared.framework/LiveContainerShared`（LCBootstrap 实际所在，主可执行只是
-  加载 `preloadLibraries.txt` 的 launcher stub）含 `[LC] Installed bundled plugin %@`、
-  `LCGridLayout.dylib`、`LCFloatingMenu.dylib`、`LCLoadTweaksToSelf`、`LC_GLOBAL_TWEAKS_FOLDER`
+  加载 `preloadLibraries.txt` 的 launcher stub）含 `[LC] Loaded bundled host plugin %@`、
+  `[LC] Failed to load bundled host plugin %@: %s`、`LCGridLayout.dylib`、`LCFloatingMenu.dylib`、
+  `LCBundledPluginsDisabled`
 - ESign 源相关符号与本地化仍在（`lc.sources.unlock`、`ESignSourcesView`）
 - Release 资产重新下载后 SHA-256 与本地一致（`d281bba5…10b8`）
 
