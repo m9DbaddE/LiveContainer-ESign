@@ -281,7 +281,7 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
 }
 @end
 
-@interface LGGridController : UIViewController <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, UISearchBarDelegate, PHPickerViewControllerDelegate>
+@interface LGGridController : UIViewController <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, UISearchBarDelegate, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
 @property(nonatomic, strong) UIView *panel;
 @property(nonatomic, strong) UIImageView *backgroundView;
 @property(nonatomic, strong) UIView *dimView;
@@ -667,7 +667,40 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
     LGLog([NSString stringWithFormat:@"chooseBackground: presenting from %@", NSStringFromClass(presenter.class)]);
     [presenter presentViewController:picker animated:YES completion:^{
         LGLog(@"chooseBackground: picker presented");
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (picker.isViewLoaded && picker.view.window != nil) return;
+            LGLog(@"chooseBackground: PHPicker never appeared, falling back to UIImagePickerController");
+            [picker dismissViewControllerAnimated:NO completion:nil];
+            [weakSelf presentFallbackImagePickerFrom:presenter];
+        });
     }];
+}
+- (void)presentFallbackImagePickerFrom:(UIViewController *)presenter {
+    if (![UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypePhotoLibrary]) {
+        [self showError:@"系统相册不可用。"];
+        return;
+    }
+    UIImagePickerController *legacy = [UIImagePickerController new];
+    legacy.sourceType = UIImagePickerControllerSourceTypePhotoLibrary;
+    legacy.delegate = self;
+    LGLog(@"chooseBackground: presenting UIImagePickerController fallback");
+    [presenter presentViewController:legacy animated:YES completion:nil];
+}
+- (void)imagePickerController:(UIImagePickerController *)picker didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey,id> *)info {
+    UIImage *image = info[UIImagePickerControllerOriginalImage];
+    LGLog(@"chooseBackground: legacy picker returned an image");
+    [picker dismissViewControllerAnimated:YES completion:^{
+        if ([image isKindOfClass:UIImage.class]) {
+            [self applyBackground:image];
+        } else {
+            [self showError:@"这张图片无法读取，请换一张试试。"];
+        }
+    }];
+}
+- (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker {
+    LGLog(@"chooseBackground: legacy picker cancelled");
+    [picker dismissViewControllerAnimated:YES completion:nil];
 }
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
     [picker dismissViewControllerAnimated:YES completion:nil];

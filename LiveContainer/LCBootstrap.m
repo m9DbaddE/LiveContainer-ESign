@@ -55,6 +55,23 @@ static void LCLoadBundledHostPlugins(void) {
     }
     NSFileManager *fileManager = NSFileManager.defaultManager;
 
+    // TweakLoader normally exports the global tweak root before loading tweaks;
+    // LCFloatingMenu's diagnostics read it to audit the loader layout. Provide
+    // the same context when we load the plugins ourselves.
+    if (getenv("LC_GLOBAL_TWEAKS_FOLDER") == NULL) {
+        NSString *tweakFolder = nil;
+        if (isSharedBundle) {
+            NSURL *appGroupPath = [fileManager containerURLForSecurityApplicationGroupIdentifier:[LCSharedUtils appGroupID]];
+            tweakFolder = [appGroupPath.path stringByAppendingPathComponent:@"LiveContainer/Tweaks"];
+        } else {
+            NSString *docPath = [fileManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].lastObject.path;
+            tweakFolder = [docPath stringByAppendingPathComponent:@"Tweaks"];
+        }
+        if (tweakFolder.length > 0) {
+            setenv("LC_GLOBAL_TWEAKS_FOLDER", tweakFolder.UTF8String, 1);
+        }
+    }
+
     // CydiaSubstrate first: the floating menu ships its own hooks.
     NSString *substratePath = [bundlePath stringByAppendingPathComponent:@"Frameworks/CydiaSubstrate.framework/CydiaSubstrate"];
     if ([fileManager fileExistsAtPath:substratePath]) {
