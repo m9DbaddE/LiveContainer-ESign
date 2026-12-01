@@ -89,9 +89,27 @@ static void LCSignPluginCopies(NSArray<NSURL *> *urls) {
     dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, 45 * NSEC_PER_SEC));
 }
 
-static void LCInstallBundledPlugins(NSString *tweakFolder) {
+// Signing must happen after the run loop is up: doing it before main() stalls the
+// launch and the watchdog kills the process.
+static void LCScheduleBundledPluginSigning(NSString *tweakFolder, NSArray<NSURL *> *urls, BOOL loadTweaksToSelf) {
+    if (urls.count == 0 && !loadTweaksToSelf) return;
+    BOOL skipSigning = [lcUserDefaults boolForKey:@"LCSkipBundledPluginSigning"];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        if (!skipSigning && urls.count > 0) {
+            LCSignPluginCopies(urls);
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!loadTweaksToSelf) return;
+            setenv("LC_GLOBAL_TWEAKS_FOLDER", tweakFolder.UTF8String, 1);
+            dlopen("@executable_path/Frameworks/TweakLoader.dylib", RTLD_LAZY);
+            NSLog(@"[LC] Started TweakLoader for the host tweak folder");
+        });
+    });
+}
+
+static NSArray<NSURL *> *LCInstallBundledPlugins(NSString *tweakFolder) {
     NSString *sourceFolder = LCBundledPluginSourceFolder();
-    if (tweakFolder.length == 0 || sourceFolder.length == 0) return;
+    if (tweakFolder.length == 0 || sourceFolder.length == 0) return @[];
     NSFileManager *fileManager = NSFileManager.defaultManager;
     if (![fileManager fileExistsAtPath:tweakFolder]) {
         [fileManager createDirectoryAtPath:tweakFolder withIntermediateDirectories:YES attributes:nil error:nil];
@@ -117,7 +135,7 @@ static void LCInstallBundledPlugins(NSString *tweakFolder) {
             [installed addObject:[NSURL fileURLWithPath:executable]];
         }
     }
-    LCSignPluginCopies(installed);
+    return installed;
 }
 
 @implementation NSUserDefaults(LiveContainer)
@@ -1024,15 +1042,10 @@ int LiveContainerMain(int argc, char *argv[]) {
         void* sideStoreHandle = dlopen("@executable_path/Frameworks/SideStoreSupport.framework/SideStoreSupport", RTLD_LAZY);
     }
 
-    // Install the bundled plugins into the global tweak folder and re-sign them
-    // with the certificate LiveContainer was installed with, then let the stock
-    // TweakLoader bring them up. LCLoadTweaksToSelf defaults to YES so the
-    // plugins are live on first launch without touching Developer Settings.
-    NSString *tweakFolder = LCGlobalTweakFolder();
-    if (![lcUserDefaults boolForKey:@"LCBundledPluginsDisabled"]) {
-        LCInstallBundledPlugins(tweakFolder);
-    }
-
+    // Nothing touches the filesystem, zsign or TweakLoader before main(): the
+    // whole install runs on the run loop shortly after launch. Doing it earlier
+    // stalled the launch long enough for the watchdog to kill the process.
+    BOOL bundledPluginsDisabled = [lcUserDefaults boolForKey:@"LCBundledPluginsDisabled"];
     BOOL loadTweaksToSelf = [lcUserDefaults objectForKey:@"LCLoadTweaksToSelf"] ? [lcUserDefaults boolForKey:@"LCLoadTweaksToSelf"] : YES;
 
 #if TARGET_OS_MACCATALYST || TARGET_OS_SIMULATOR
@@ -1042,10 +1055,14 @@ int LiveContainerMain(int argc, char *argv[]) {
     }
 #endif
 
-    if (loadTweaksToSelf) {
-        setenv("LC_GLOBAL_TWEAKS_FOLDER", tweakFolder.UTF8String, 1);
-        dlopen("@executable_path/Frameworks/TweakLoader.dylib", RTLD_LAZY);
-    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (bundledPluginsDisabled) {
+            return;
+        }
+        NSString *hostTweakFolder = LCGlobalTweakFolder();
+        NSArray<NSURL *> *copies = LCInstallBundledPlugins(hostTweakFolder);
+        LCScheduleBundledPluginSigning(hostTweakFolder, copies, loadTweaksToSelf);
+    });
 
     int (*LiveContainerSwiftUIMain)(void) = dlsym(LiveContainerSwiftUIHandle, "main");
     return LiveContainerSwiftUIMain();
