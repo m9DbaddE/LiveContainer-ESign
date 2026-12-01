@@ -123,8 +123,21 @@ enum ESignParser {
             throw ESignSourceError.parseFailed
         }
 
+        // An empty array (or an empty container) is a valid, empty catalog.
         guard !appObjects.isEmpty || rootDict != nil else {
-            throw ESignSourceError.parseFailed
+            return ESignSource(
+                url: sourceURL,
+                name: sourceURL.host ?? "lc.sources.unknownSource".loc,
+                identifier: nil,
+                subtitle: nil,
+                description: nil,
+                iconURL: nil,
+                headerURL: nil,
+                tintColorHex: nil,
+                websiteURL: nil,
+                announcement: nil,
+                apps: []
+            )
         }
 
         let root = rootDict ?? [:]

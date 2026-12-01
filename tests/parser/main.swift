@@ -7,6 +7,9 @@
 //
 
 import Foundation
+#if canImport(Glibc)
+import Glibc
+#endif
 
 // The app supplies these helpers via Shared.swift; provide them for tests.
 extension String {
@@ -19,23 +22,29 @@ extension String {
 var failures = 0
 var checks = 0
 
+func log(_ message: String) {
+    print(message)
+    fflush(stdout)
+}
+
 func check(_ condition: Bool, _ message: String, file: String = #file, line: Int = #line) {
     checks += 1
     if condition {
-        print("  ok   \(message)")
+        log("  ok   \(message)")
     } else {
         failures += 1
-        print("  FAIL \(message) (line \(line))")
+        log("  FAIL \(message) (line \(line))")
     }
 }
+
 
 func expectEqual<T: Equatable>(_ lhs: T, _ rhs: T, _ message: String, line: Int = #line) {
     checks += 1
     if lhs == rhs {
-        print("  ok   \(message)")
+        log("  ok   \(message)")
     } else {
         failures += 1
-        print("  FAIL \(message): got \(lhs), expected \(rhs) (line \(line))")
+        log("  FAIL \(message): got \(lhs), expected \(rhs) (line \(line))")
     }
 }
 
@@ -47,11 +56,11 @@ func loadJSON(_ path: String) -> Data {
 }
 
 let root = FileManager.default.currentDirectoryPath
-print("working directory: \(root)")
+log("working directory: \(root)")
 
 // MARK: - Plain ESign source
 
-print("\n[1] plain ESign source")
+log("\n[1] plain ESign source")
 do {
     let url = URL(string: "https://example.com/esign_source.json")!
     let data = loadJSON("examples/esign-plain-source.json")
@@ -97,7 +106,7 @@ do {
 
 // MARK: - QNQ style source (nested container)
 
-print("\n[2] QNQ style nested source")
+log("\n[2] QNQ style nested source")
 do {
     let url = URL(string: "https://example.com/qnq_source.json")!
     let data = loadJSON("examples/qnq-style-source.json")
@@ -127,7 +136,7 @@ do {
 
 // MARK: - Category matching
 
-print("\n[3] category matching")
+log("\n[3] category matching")
 expectEqual(ESignCategory.match("应用"), .app, "应用 -> app")
 expectEqual(ESignCategory.match("游戏"), .game, "游戏 -> game")
 expectEqual(ESignCategory.match("影音"), .media, "影音 -> media")
@@ -139,7 +148,7 @@ expectEqual(ESignCategory.match(nil), .app, "nil -> app")
 
 // MARK: - Size / date parsing
 
-print("\n[4] size and date parsing")
+log("\n[4] size and date parsing")
 expectEqual(ESignParser.parseSize("23.4 MB"), 24536678, "human readable MB")
 expectEqual(ESignParser.parseSize("48M"), 50331648, "short MB")
 expectEqual(ESignParser.parseSize("980 KiB"), 1003520, "KiB")
@@ -151,7 +160,7 @@ check(ESignParser.parseDate("2026-11-20") != nil, "date only")
 
 // MARK: - Download URL normalisation
 
-print("\n[5] download URL normalisation")
+log("\n[5] download URL normalisation")
 let base = URL(string: "https://example.com/path/source.json")!
 expectEqual(ESignParser.resolveDownloadURL("ipa/app.ipa", base: base)?.absoluteString,
             "https://example.com/path/ipa/app.ipa", "relative URL resolved")
@@ -166,7 +175,7 @@ check(ESignParser.resolveDownloadURL(nil, base: base) == nil, "nil URL")
 
 // MARK: - Top level array + plist
 
-print("\n[6] alternate document shapes")
+log("\n[6] alternate document shapes")
 do {
     let arrayJSON = """
     [{"name":"数组源应用","bundleId":"com.example.arr","version":"1.0","downloadURL":"https://example.com/a.ipa","category":"工具"}]
@@ -192,7 +201,7 @@ do {
 
 // MARK: - QNQ detection helpers
 
-print("\n[7] QNQ detection")
+log("\n[7] QNQ detection")
 check(ESignQNQCrypto.looksLikeQNQURL(URL(string: "https://example.com/qnq_abc.json")!), "qnq_ URL detected")
 check(ESignQNQCrypto.looksLikeQNQURL(URL(string: "https://nuosike.com/abc")!), "nuosike URL detected")
 check(!ESignQNQCrypto.looksLikeQNQURL(URL(string: "https://example.com/plain.json")!), "plain URL not QNQ")
@@ -204,7 +213,7 @@ check(ESignQNQCrypto.dataFromEncoded("616263") != nil, "hex decoding")
 
 // MARK: - Error paths
 
-print("\n[8] error paths")
+log("\n[8] error paths")
 do {
     _ = try ESignParser.parse(data: Data("not a source".utf8),
                               sourceURL: URL(string: "https://example.com/x")!)
@@ -216,12 +225,14 @@ do {
     let source = try ESignParser.parse(data: Data("[]".utf8),
                                        sourceURL: URL(string: "https://example.com/empty.json")!)
     expectEqual(source.apps.count, 0, "empty array yields empty source")
+} catch {
+    check(false, "empty array should not throw: \(error)")
 }
 
 // MARK: - Summary
 
-print("\nchecks: \(checks), failures: \(failures)")
+log("\nchecks: \(checks), failures: \(failures)")
 if failures > 0 {
     exit(1)
 }
-print("ALL PARSER TESTS PASSED")
+log("ALL PARSER TESTS PASSED")
