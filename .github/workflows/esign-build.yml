@@ -47,11 +47,35 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 400
 
+      - name: Install ldid
+        run: |
+          brew install ldid || brew upgrade ldid || true
+          which ldid
+
+      - name: Build bundled host plugins (LCGridLayout + LCFloatingMenu)
+        run: |
+          bash ThirdParty/build-plugins.sh "$RUNNER_TEMP/plugins"
+          ls -la "$RUNNER_TEMP/plugins"
+
+      - name: Upload plugins
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundled-plugins
+          path: ${{ runner.temp }}/plugins/*.dylib
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Package unsigned IPA
         run: |
           set -e
           APP="$RUNNER_TEMP/archive.xcarchive/Products/Applications/LiveContainer.app"
           test -d "$APP"
+          cp "$RUNNER_TEMP/plugins/LCGridLayout.dylib" "$APP/Frameworks/LCGridLayout.dylib"
+          cp "$RUNNER_TEMP/plugins/LCFloatingMenu.dylib" "$APP/Frameworks/LCFloatingMenu.dylib"
+          ldid -S "$APP/Frameworks/LCGridLayout.dylib"
+          ldid -S "$APP/Frameworks/LCFloatingMenu.dylib"
+          xcrun lipo -info "$APP/Frameworks/LCGridLayout.dylib"
+          xcrun lipo -info "$APP/Frameworks/LCFloatingMenu.dylib"
           mkdir -p "$RUNNER_TEMP/Payload"
           cp -R "$APP" "$RUNNER_TEMP/Payload/"
           cd "$RUNNER_TEMP"

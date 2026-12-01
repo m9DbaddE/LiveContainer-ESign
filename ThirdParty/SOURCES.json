@@ -1,0 +1,10 @@
+{
+  "LCGridLayout": {
+    "commit": "433bc9df9d5ef7f890e536ba0ea757e791cacd27",
+    "version": "24"
+  },
+  "LCFloatingMenu": {
+    "commit": "db53c8ae13f1d6baada79072c1880e4cd6839e00",
+    "version": "1.0.48"
+  }
+}

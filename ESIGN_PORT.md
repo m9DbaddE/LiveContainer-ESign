@@ -30,6 +30,30 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
 | 安装 | 点击下载把 IPA URL 交给 LiveContainer 既有安装流程；`plist_url` 面单会先解析出真实 IPA 再安装 |
 | 国际化 | 新增 100+ 键全部带 `en` 与 `zh-Hans`，其余语言回退英文 |
 
+## 1.5 内置宿主插件（LCGridLayout + LCFloatingMenu）
+
+构建产物额外注入了两个宿主侧插件，装好后无需任何设置即可生效：
+
+| 插件 | 上游 | 版本 | 作用 |
+|---|---|---|---|
+| LCGridLayout | [Kan9e/LCGridLayout](https://github.com/Kan9e/LCGridLayout) | v24（`433bc9d`） | 把「我的应用」列表换成桌面式图标网格：4/5 列、名称显隐、拖动排序、长按菜单、底部长按计数、自定义背景、顶部「恢复原生」 |
+| LCFloatingMenu | [dompling/LC-SS-widget-export](https://github.com/dompling/LC-SS-widget-export)（`lcss-original`） | 1.0.48（`db53c8a`） | 侧边悬浮玻璃抽屉：返回 LiveContainer、重启、切换 Guest、内置设置与诊断日志 |
+
+注入方式（源码级，非改包）：
+
+1. 两个 dylib 由 `ThirdParty/build-plugins.sh` 用上游自带脚本编译（LCGridLayout 用 `scripts/build.sh`；
+   LCFloatingMenu 用 `LCOrbit/Build/build.sh`，失败时回退到等价的直编命令），产物放在
+   `LiveContainer.app/Frameworks/`。
+2. `LCBootstrap.m` 新增 `LCInstallBundledHostPlugins()`：宿主启动时把这两个 dylib
+   复制进 LC 的宿主 tweak 目录（独立包 `Documents/Tweaks`，共享包 `AppGroup/LiveContainer/Tweaks`），
+   随后照常 `dlopen TweakLoader.dylib`，由 TweakLoader 统一加载（含 CydiaSubstrate）。
+3. `LCLoadTweaksToSelf` 在未显式设置时默认开启（设置页开关默认值同步改为开），
+   因此首次启动即注入；用户仍可在 Tweaks 列表里停用/删除。
+4. dylib 位于 `Frameworks/`，侧载工具（AltStore / SideStore / 轻松签）重签整包时会用真实证书
+   递归重签，满足 iOS 对 dlopen 库签名校验的要求。
+
+上游源码以 vendored 形式放在 `ThirdParty/`（记录于 `ThirdParty/SOURCES.json`），需要跟随时替换目录即可。
+
 ## 2. 源码位置
 
 ```
@@ -48,6 +72,15 @@ LiveContainerSwiftUI/Views/Sources/
 ```
 
 `LiveContainerSwiftUI/Views/LCTabView.swift` 的「软件源」标签页指向 `ESignSourcesView`。
+
+宿主插件相关：
+
+```
+ThirdParty/                         上游源码（LCGridLayout v24 / LCFloatingMenu 1.0.48）+ SOURCES.json
+ThirdParty/build-plugins.sh         编译两个 dylib
+LiveContainer/LCBootstrap.m         LCInstallBundledHostPlugins() + LCLoadTweaksToSelf 默认开启
+.github/workflows/esign-build.yml   编译插件 -> 放入 Frameworks -> ldid 签名 -> 打包 IPA
+```
 旧的 `LCAltStoreSourcesView.swift` 保留，其中注册过的源会在首次启动时迁移。
 
 ## 3. 构建与测试

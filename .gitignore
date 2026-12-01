@@ -8,3 +8,9 @@ xcuserdata
 Resources/Frameworks/OpenSSL.framework
 apps_nightly.json
 Dependencies/OpenSSL.xcframework
+
+ThirdParty/LCGridLayout/build/
+ThirdParty/LCGridLayout/dist/
+ThirdParty/LCGridLayout/logs/
+ThirdParty/LCFloatingMenu/dist/
+build/plugins/
