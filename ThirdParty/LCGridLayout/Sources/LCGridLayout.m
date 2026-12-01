@@ -281,7 +281,7 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
 }
 @end
 
-@interface LGGridController : UIViewController <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, UISearchBarDelegate, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
+@interface LGGridController : UIViewController <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, UISearchBarDelegate, PHPickerViewControllerDelegate>
 @property(nonatomic, strong) UIView *panel;
 @property(nonatomic, strong) UIImageView *backgroundView;
 @property(nonatomic, strong) UIView *dimView;
@@ -599,11 +599,10 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
     }];
 }
 - (void)showError:(NSString *)message {
-    UIViewController *presenter = [self lgTopPresenter];
-    if (presenter.presentedViewController && presenter.presentedViewController != self) return;
+    if (self.presentedViewController) return;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"无法启动" message:message preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
-    [presenter presentViewController:alert animated:YES completion:nil];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 - (void)loadBackground {
     UIImage *image = [UIImage imageWithContentsOfFile:LGBackgroundPath()];
@@ -612,99 +611,28 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
     self.dimView.hidden = image == nil;
     self.panel.backgroundColor = image ? UIColor.clearColor : UIColor.systemGroupedBackgroundColor;
 }
-// MARK: - Local patch: reliable presenting inside the LiveContainer host
-// The plugin is injected into the LC host process. When the settings action
-// sheet is still dismissing, or when SwiftUI just rebuilt the list page and the
-// overlay is momentarily detached, `self` cannot present the picker and the tap
-// silently does nothing. Resolve an explicit presenter and keep retrying long
-// enough for the sheet animation to finish.
-- (UIViewController *)lgTopPresenter {
-    UIViewController *candidate = self;
-    while (candidate.presentedViewController) {
-        candidate = candidate.presentedViewController;
-    }
-    if (candidate.view.window) return candidate;
-    UIWindow *window = nil;
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class]) continue;
-        if (scene.activationState != UISceneActivationStateForegroundActive) continue;
-        for (UIWindow *candidateWindow in ((UIWindowScene *)scene).windows) {
-            if (candidateWindow.isKeyWindow) { window = candidateWindow; break; }
-        }
-        if (!window) window = ((UIWindowScene *)scene).windows.firstObject;
-        if (window) break;
-    }
-    UIViewController *root = window.rootViewController;
-    while (root.presentedViewController) {
-        root = root.presentedViewController;
-    }
-    return root ?: candidate;
-}
 - (void)chooseBackground {
-    LGLog(@"chooseBackground: invoked");
-    [self chooseBackgroundRetrying:8];
+    [self chooseBackgroundRetrying:2];
 }
 - (void)chooseBackgroundRetrying:(NSInteger)retries {
     // Called from the settings action sheet as well: let it finish dismissing first.
     if (self.presentedViewController) {
-        if (retries <= 0) {
-            LGLog(@"chooseBackground: presenter stayed busy, giving up");
-            [self showError:@"设置窗口还没关闭，请稍后重试。"];
-            return;
-        }
+        if (retries <= 0) return;
         __weak typeof(self) weakSelf = self;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [weakSelf chooseBackgroundRetrying:retries - 1];
         });
         return;
     }
-    UIViewController *presenter = [self lgTopPresenter];
     PHPickerConfiguration *config = [[PHPickerConfiguration alloc] init];
     config.filter = [PHPickerFilter imagesFilter];
     config.selectionLimit = 1;
     PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:config];
     picker.delegate = self;
-    LGLog([NSString stringWithFormat:@"chooseBackground: presenting from %@", NSStringFromClass(presenter.class)]);
-    [presenter presentViewController:picker animated:YES completion:^{
-        LGLog(@"chooseBackground: picker presented");
-        __weak typeof(self) weakSelf = self;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (picker.isViewLoaded && picker.view.window != nil) return;
-            LGLog(@"chooseBackground: PHPicker never appeared, falling back to UIImagePickerController");
-            [picker dismissViewControllerAnimated:NO completion:nil];
-            [weakSelf presentFallbackImagePickerFrom:presenter];
-        });
-    }];
-}
-- (void)presentFallbackImagePickerFrom:(UIViewController *)presenter {
-    if (![UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypePhotoLibrary]) {
-        [self showError:@"系统相册不可用。"];
-        return;
-    }
-    UIImagePickerController *legacy = [UIImagePickerController new];
-    legacy.sourceType = UIImagePickerControllerSourceTypePhotoLibrary;
-    legacy.delegate = self;
-    LGLog(@"chooseBackground: presenting UIImagePickerController fallback");
-    [presenter presentViewController:legacy animated:YES completion:nil];
-}
-- (void)imagePickerController:(UIImagePickerController *)picker didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey,id> *)info {
-    UIImage *image = info[UIImagePickerControllerOriginalImage];
-    LGLog(@"chooseBackground: legacy picker returned an image");
-    [picker dismissViewControllerAnimated:YES completion:^{
-        if ([image isKindOfClass:UIImage.class]) {
-            [self applyBackground:image];
-        } else {
-            [self showError:@"这张图片无法读取，请换一张试试。"];
-        }
-    }];
-}
-- (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker {
-    LGLog(@"chooseBackground: legacy picker cancelled");
-    [picker dismissViewControllerAnimated:YES completion:nil];
+    [self presentViewController:picker animated:YES completion:nil];
 }
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
     [picker dismissViewControllerAnimated:YES completion:nil];
-    LGLog([NSString stringWithFormat:@"chooseBackground: didFinishPicking count=%lu", (unsigned long)results.count]);
     if (results.count == 0) return;
     NSItemProvider *provider = results.firstObject.itemProvider;
     if (![provider canLoadObjectOfClass:UIImage.class]) {

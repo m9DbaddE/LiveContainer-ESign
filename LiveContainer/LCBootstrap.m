@@ -36,54 +36,32 @@ bool sideStoreExist = false;
 
 // MARK: - Bundled host plugins (LCGridLayout / LCFloatingMenu)
 
-// Both plugins are compiled from ThirdParty/ and shipped inside the app bundle
-// under Frameworks/. They are host-UI plugins, so they are dlopen'ed directly
-// into the LiveContainer process: they must NOT be staged into the global
-// tweak folder, otherwise TweakLoader would also inject them into every guest.
-static NSArray<NSString *> *LCBundledHostPluginNames(void) {
-    return @[ @"LCGridLayout.dylib", @"LCFloatingMenu.dylib" ];
+// The plugins are shipped in LiveContainer.app/HostTweaks/ and loaded through
+// the stock TweakLoader: it dlopens CydiaSubstrate and then every binary in the
+// folder it is pointed at - the same path an imported tweak takes. Pointing it
+// at a bundle-internal folder keeps the plugins out of the global tweak root, so
+// guest apps never see them.
+static NSString *LCBundledHostTweakFolder(void) {
+    NSString *path = [lcMainBundle.bundlePath stringByAppendingPathComponent:@"HostTweaks"];
+    return [NSFileManager.defaultManager fileExistsAtPath:path] ? path : nil;
 }
 
-static void LCLoadBundledHostPlugins(void) {
-    if ([lcUserDefaults boolForKey:@"LCBundledPluginsDisabled"]) {
-        NSLog(@"[LC] Bundled host plugins disabled by preference");
-        return;
-    }
-    NSString *bundlePath = lcMainBundle.bundlePath;
-    if (bundlePath.length == 0) {
-        return;
-    }
-    NSFileManager *fileManager = NSFileManager.defaultManager;
-
-    // TweakLoader normally exports the global tweak root before loading tweaks;
-    // LCFloatingMenu's diagnostics read it to audit the loader layout. Provide
-    // the same context when we load the plugins ourselves.
-    if (getenv("LC_GLOBAL_TWEAKS_FOLDER") == NULL) {
-        NSString *tweakFolder = nil;
-        if (isSharedBundle) {
-            NSURL *appGroupPath = [fileManager containerURLForSecurityApplicationGroupIdentifier:[LCSharedUtils appGroupID]];
-            tweakFolder = [appGroupPath.path stringByAppendingPathComponent:@"LiveContainer/Tweaks"];
-        } else {
-            NSString *docPath = [fileManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].lastObject.path;
-            tweakFolder = [docPath stringByAppendingPathComponent:@"Tweaks"];
-        }
-        if (tweakFolder.length > 0) {
-            setenv("LC_GLOBAL_TWEAKS_FOLDER", tweakFolder.UTF8String, 1);
+static NSArray<NSString *> *LCBundledHostPluginNames(NSString *folder) {
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil]) {
+        if ([name hasSuffix:@".dylib"] || [name hasSuffix:@".framework"]) {
+            [names addObject:name];
         }
     }
+    return names;
+}
 
-    // CydiaSubstrate first: the floating menu ships its own hooks.
-    NSString *substratePath = [bundlePath stringByAppendingPathComponent:@"Frameworks/CydiaSubstrate.framework/CydiaSubstrate"];
-    if ([fileManager fileExistsAtPath:substratePath]) {
-        dlopen(substratePath.UTF8String, RTLD_LAZY | RTLD_GLOBAL);
-    }
-
-    for (NSString *name in LCBundledHostPluginNames()) {
-        NSString *path = [bundlePath stringByAppendingPathComponent:[@"Frameworks" stringByAppendingPathComponent:name]];
-        if (![fileManager fileExistsAtPath:path]) {
-            NSLog(@"[LC] Bundled host plugin missing: %@", name);
-            continue;
-        }
+// TweakLoader's constructor only runs once per process: when it was already used
+// for the user's own tweaks we load the bundled plugins ourselves, after
+// CydiaSubstrate is in place.
+static void LCLoadBundledHostPluginsDirect(NSString *folder) {
+    for (NSString *name in LCBundledHostPluginNames(folder)) {
+        NSString *path = [folder stringByAppendingPathComponent:name];
         void *handle = dlopen(path.UTF8String, RTLD_LAZY | RTLD_GLOBAL);
         if (handle) {
             NSLog(@"[LC] Loaded bundled host plugin %@", name);
@@ -998,19 +976,21 @@ int LiveContainerMain(int argc, char *argv[]) {
         void* sideStoreHandle = dlopen("@executable_path/Frameworks/SideStoreSupport.framework/SideStoreSupport", RTLD_LAZY);
     }
 
-    // Load the bundled host plugins straight into this process. They are host
-    // UI plugins: staging them in the global tweak folder would make TweakLoader
-    // inject them into every guest as well.
-    LCLoadBundledHostPlugins();
+    // Host tweaks. The user's own tweaks keep the upstream opt-in flag; the
+    // bundled plugins always load, but only into this process.
+    BOOL loadTweaksToSelf = [lcUserDefaults boolForKey:@"LCLoadTweaksToSelf"];
+    BOOL bundledPluginsDisabled = [lcUserDefaults boolForKey:@"LCBundledPluginsDisabled"];
+    NSString *bundledTweakFolder = LCBundledHostTweakFolder();
+    BOOL tweakLoaderLoaded = NO;
 
 #if TARGET_OS_MACCATALYST || TARGET_OS_SIMULATOR
-    if ([lcUserDefaults boolForKey:@"LCLoadTweaksToSelf"]) {
+    if (loadTweaksToSelf) {
         extern void DyldHookLoadableIntoProcess(void);
         DyldHookLoadableIntoProcess();
     }
 #endif
 
-    if ([lcUserDefaults boolForKey:@"LCLoadTweaksToSelf"]) {
+    if (loadTweaksToSelf) {
         NSString *tweakFolder = nil;
         if (isSharedBundle) {
             NSURL *appGroupPath = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:[LCSharedUtils appGroupID]];
@@ -1021,6 +1001,19 @@ int LiveContainerMain(int argc, char *argv[]) {
         }
         setenv("LC_GLOBAL_TWEAKS_FOLDER", tweakFolder.UTF8String, 1);
         dlopen("@executable_path/Frameworks/TweakLoader.dylib", RTLD_LAZY);
+        tweakLoaderLoaded = YES;
+    }
+
+    if (!bundledPluginsDisabled && bundledTweakFolder.length > 0) {
+        if (!tweakLoaderLoaded && LCBundledHostPluginNames(bundledTweakFolder).count > 1) {
+            // TweakLoader skips folders that hold a single item, so use it only
+            // when both plugins are present - which is the normal case.
+            setenv("LC_GLOBAL_TWEAKS_FOLDER", bundledTweakFolder.UTF8String, 1);
+            dlopen("@executable_path/Frameworks/TweakLoader.dylib", RTLD_LAZY);
+            NSLog(@"[LC] Loaded bundled host plugins via TweakLoader (%@)", bundledTweakFolder);
+        } else {
+            LCLoadBundledHostPluginsDirect(bundledTweakFolder);
+        }
     }
 
     int (*LiveContainerSwiftUIMain)(void) = dlsym(LiveContainerSwiftUIHandle, "main");

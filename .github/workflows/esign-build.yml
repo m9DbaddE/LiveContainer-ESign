@@ -70,12 +70,16 @@ jobs:
           set -e
           APP="$RUNNER_TEMP/archive.xcarchive/Products/Applications/LiveContainer.app"
           test -d "$APP"
-          cp "$RUNNER_TEMP/plugins/LCGridLayout.dylib" "$APP/Frameworks/LCGridLayout.dylib"
-          cp "$RUNNER_TEMP/plugins/LCFloatingMenu.dylib" "$APP/Frameworks/LCFloatingMenu.dylib"
-          ldid -S "$APP/Frameworks/LCGridLayout.dylib"
-          ldid -S "$APP/Frameworks/LCFloatingMenu.dylib"
-          xcrun lipo -info "$APP/Frameworks/LCGridLayout.dylib"
-          xcrun lipo -info "$APP/Frameworks/LCFloatingMenu.dylib"
+          # Host plugins live in LiveContainer.app/HostTweaks and are loaded by
+          # TweakLoader at startup, not by the dyld load commands.
+          mkdir -p "$APP/HostTweaks"
+          cp "$RUNNER_TEMP/plugins/LCGridLayout.dylib" "$APP/HostTweaks/LCGridLayout.dylib"
+          cp "$RUNNER_TEMP/plugins/LCFloatingMenu.dylib" "$APP/HostTweaks/LCFloatingMenu.dylib"
+          ldid -S "$APP/HostTweaks/LCGridLayout.dylib"
+          ldid -S "$APP/HostTweaks/LCFloatingMenu.dylib"
+          xcrun lipo -info "$APP/HostTweaks/LCGridLayout.dylib"
+          xcrun lipo -info "$APP/HostTweaks/LCFloatingMenu.dylib"
+          ls -la "$APP/HostTweaks"
 
           # --- Entitlements ---------------------------------------------------
           # The archive is built with CODE_SIGNING_ALLOWED=NO, so Xcode neither
