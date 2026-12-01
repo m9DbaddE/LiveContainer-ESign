@@ -39,12 +39,10 @@ jobs:
             -arch arm64 \
             -configuration Release \
             -archivePath "$RUNNER_TEMP/archive.xcarchive" \
-            -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            ENABLE_USER_SCRIPT_SANDBOXING=NO \
-            | tail -n 200
+            2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 400
 
       - name: Package unsigned IPA
         run: |
@@ -68,12 +66,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload build log on failure
-        if: failure()
+      - name: Upload build log
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-logs
-          path: |
-            ${{ runner.temp }}/archive.xcarchive/**/*.log
+          name: build-log
+          path: ${{ runner.temp }}/build.log
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14

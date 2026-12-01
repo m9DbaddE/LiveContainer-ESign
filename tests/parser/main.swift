@@ -154,7 +154,7 @@ expectEqual(ESignParser.parseSize("48M"), 50331648, "short MB")
 expectEqual(ESignParser.parseSize("980 KiB"), 1003520, "KiB")
 expectEqual(ESignParser.parseSize("123"), 123, "bare byte count")
 check(ESignParser.parseSize("not a size") == nil, "garbage size rejected")
-expectEqual(ESignParser.parseDate("2026-11-20 10:30:00")?.timeIntervalSince1970, 1795161000, "date time string")
+expectEqual(ESignParser.parseDate("2026-11-20 10:30:00")?.timeIntervalSince1970, 1795170600, "date time string")
 expectEqual(ESignParser.parseDate("1795000000")?.timeIntervalSince1970, 1795000000, "unix timestamp")
 check(ESignParser.parseDate("2026-11-20") != nil, "date only")
 
