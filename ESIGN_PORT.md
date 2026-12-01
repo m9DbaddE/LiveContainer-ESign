@@ -54,6 +54,30 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
 
 上游源码以 vendored 形式放在 `ThirdParty/`（记录于 `ThirdParty/SOURCES.json`），需要跟随时替换目录即可。
 
+### 1.5.1 验证记录
+
+构建 run [`46696963002`](https://github.com/m9DbaddE/LiveContainer-ESign/actions/runs/46696963002)
+（commit `2517b6f`）全部步骤 success，产物逐项核验：
+
+- `Payload/LiveContainer.app/Frameworks/LCGridLayout.dylib` — 192,848 字节，Mach-O `MH_DYLIB`、
+  arm64、`LC_BUILD_VERSION platform=iOS minos=15.0`，含 `LCGridLayout`／`Host gate passed` 字符串
+- `Payload/LiveContainer.app/Frameworks/LCFloatingMenu.dylib` — 1,130,256 字节，`MH_DYLIB`、
+  arm64、`platform=iOS minos=16.0`，含 `LCFloatingMenu`／`LCOrbit` 字符串
+- `Frameworks/LiveContainerShared.framework/LiveContainerShared`（LCBootstrap 实际所在，主可执行只是
+  加载 `preloadLibraries.txt` 的 launcher stub）含 `[LC] Installed bundled plugin %@`、
+  `LCGridLayout.dylib`、`LCFloatingMenu.dylib`、`LCLoadTweaksToSelf`、`LC_GLOBAL_TWEAKS_FOLDER`
+- ESign 源相关符号与本地化仍在（`lc.sources.unlock`、`ESignSourcesView`）
+- Release 资产重新下载后 SHA-256 与本地一致（`d281bba5…10b8`）
+
+### 1.5.2 下载
+
+| 文件 | 链接 |
+|---|---|
+| IPA（未签名） | <https://github.com/m9DbaddE/LiveContainer-ESign/releases/download/esign-1.0/LiveContainer-ESign.ipa> |
+| SHA-256 | <https://github.com/m9DbaddE/LiveContainer-ESign/releases/download/esign-1.0/LiveContainer-ESign.ipa.sha256> |
+| LCGridLayout.dylib | <https://github.com/m9DbaddE/LiveContainer-ESign/releases/download/esign-1.0/LCGridLayout.dylib> |
+| LCFloatingMenu.dylib | <https://github.com/m9DbaddE/LiveContainer-ESign/releases/download/esign-1.0/LCFloatingMenu.dylib> |
+
 ## 2. 源码位置
 
 ```
