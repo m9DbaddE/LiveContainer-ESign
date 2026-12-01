@@ -5,10 +5,14 @@ on:
     branches: [ "**" ]
   workflow_dispatch:
 
+concurrency:
+  group: parser-tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   parser-tests:
     name: ESign parser test harness
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

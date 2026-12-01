@@ -5,6 +5,10 @@ on:
     branches: [ "**" ]
   workflow_dispatch:
 
+concurrency:
+  group: esign-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build unsigned IPA (LiveContainer + ESign source support)
