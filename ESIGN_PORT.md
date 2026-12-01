@@ -78,7 +78,8 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
   `LaunchAppExtension` / `ShareExtension` 含同样的两个 App Group
 - IPA 内没有 `Documents/Tweaks` 条目，`LiveContainerShared` 里是 `[LC] Loaded bundled host plugin %@`
   而不是旧的复制逻辑，证明两个插件只 `dlopen` 进宿主、不落全局 tweak 目录
-- 包体 5,807,106 字节，SHA-256 `cfdefe90…c6a4`
+- 包体 5,807,106 字节；SHA-256 以 Release 里的 `LiveContainer-ESign.ipa.sha256` 为准
+  （当前构建 `630422f9…9332`，每次重新构建的签名时间戳会让哈希变化，内容一致）
 
 ### 1.5.2 下载
 
