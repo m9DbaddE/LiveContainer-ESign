@@ -40,17 +40,15 @@ git clone --depth 1 --branch lcss-original https://github.com/dompling/LC-SS-wid
 
 ## 运行时如何生效
 
-编译产物被打包成 `.framework` 放进 `Frameworks/`（嵌套 framework 会被重签工具用真实证书签名；
-散装 dylib 会保留 ad-hoc 签名，dlopen 时报 `code signature invalid`），`HostTweaks/` 里只有指向
-它们的符号链接。`LiveContainer/LCBootstrap.m` 在 `main()` 之前把 `LC_GLOBAL_TWEAKS_FOLDER`
-指向 `HostTweaks/` 并 `dlopen Frameworks/TweakLoader.dylib`：
+编译产物随包放在 `LiveContainer.app/HostTweaks/`，`LiveContainer/LCBootstrap.m` 在
+`main()` 之前执行：
 
-1. 走的是官方 TweakLoader 路径 —— 先 CydiaSubstrate，再目录内每个二进制；
-2. 目录在 app bundle 内，Guest 启动时会用自己的 tweak 根目录覆盖该环境变量，
-   所以插件不会出现在任何 Guest 里；
-3. 上游 `LCLoadTweaksToSelf`（把用户 tweaks 注入宿主）保持默认关闭；若用户打开它，
-   TweakLoader 已为该目录执行过 constructor，内置插件改用等价的 `dlopen`（自动解析
-   framework 的 `CFBundleExecutable`）加载；
+1. 把两个 dylib 复制进全局 tweak 目录（独立包 `Documents/Tweaks`，共享包
+   `AppGroup/LiveContainer/Tweaks`），仅在大小不一致时覆盖；
+2. 调用 `LCUtils -signFilesWithZSignWithURLs:completionHandler:` 用当前证书重签这两个副本
+   —— 散装 dylib 只有 ad-hoc 签名时，真机 dlopen 会报 `code signature invalid (errno=1)`；
+3. `LCLoadTweaksToSelf` 默认开启，`LC_GLOBAL_TWEAKS_FOLDER` 指向该目录后
+   `dlopen Frameworks/TweakLoader.dylib`，由 TweakLoader 先加载 CydiaSubstrate 再加载它们；
 4. 停用内置插件：UserDefaults `LCBundledPluginsDisabled = YES`。
 
-日志里可以看到 `[LC] Loaded bundled host plugins via TweakLoader (<path>)`。
+日志：`[LC] Installed bundled plugin <path>`、`[LC] Bundled plugin signing succeeded|failed`。

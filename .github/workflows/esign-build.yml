@@ -70,43 +70,18 @@ jobs:
           set -e
           APP="$RUNNER_TEMP/archive.xcarchive/Products/Applications/LiveContainer.app"
           test -d "$APP"
-          # Host plugins. The real binaries live in Frameworks/<name>.framework so
-          # resigning tools sign them with the user certificate (loose .dylib files
-          # keep their ad-hoc signature and fail AMFI with "code signature
-          # invalid"). HostTweaks only holds symlinks, which is the folder
-          # TweakLoader is pointed at.
-          mkdir -p "$APP/Frameworks/LCGridLayout.framework" "$APP/Frameworks/LCFloatingMenu.framework"
-          cp "$RUNNER_TEMP/plugins/LCGridLayout.dylib" "$APP/Frameworks/LCGridLayout.framework/LCGridLayout"
-          cp "$RUNNER_TEMP/plugins/LCFloatingMenu.dylib" "$APP/Frameworks/LCFloatingMenu.framework/LCFloatingMenu"
-
-          write_plugin_plist() {
-            local plist="$1" name="$2" identifier="$3" version="$4" minos="$5"
-            rm -f "$plist"
-            /usr/libexec/PlistBuddy \
-              -c "Add :CFBundleExecutable string $name" \
-              -c "Add :CFBundleIdentifier string $identifier" \
-              -c "Add :CFBundleName string $name" \
-              -c "Add :CFBundlePackageType string FMWK" \
-              -c "Add :CFBundleVersion string $version" \
-              -c "Add :CFBundleShortVersionString string $version" \
-              -c "Add :MinimumOSVersion string $minos" \
-              "$plist"
-          }
-          write_plugin_plist "$APP/Frameworks/LCGridLayout.framework/Info.plist" LCGridLayout com.kdt.livecontainer.plugin.lcgridlayout 24 15.0
-          write_plugin_plist "$APP/Frameworks/LCFloatingMenu.framework/Info.plist" LCFloatingMenu com.kdt.livecontainer.plugin.lcfloatingmenu 1.0.48 16.0
-
-          ldid -S "$APP/Frameworks/LCGridLayout.framework/LCGridLayout"
-          ldid -S "$APP/Frameworks/LCFloatingMenu.framework/LCFloatingMenu"
-          xcrun lipo -info "$APP/Frameworks/LCGridLayout.framework/LCGridLayout"
-          xcrun lipo -info "$APP/Frameworks/LCFloatingMenu.framework/LCFloatingMenu"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Frameworks/LCGridLayout.framework/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Frameworks/LCFloatingMenu.framework/Info.plist"
-
+          # Host plugins. They are copied into the global tweak folder at launch
+          # and re-signed there with the user certificate (LCUtils/ZSign), because
+          # a loose copy otherwise keeps its ad-hoc signature and iOS rejects the
+          # dlopen with "code signature invalid (errno=1)".
           mkdir -p "$APP/HostTweaks"
-          ln -sfn ../Frameworks/LCGridLayout.framework "$APP/HostTweaks/LCGridLayout.framework"
-          ln -sfn ../Frameworks/LCFloatingMenu.framework "$APP/HostTweaks/LCFloatingMenu.framework"
+          cp "$RUNNER_TEMP/plugins/LCGridLayout.dylib" "$APP/HostTweaks/LCGridLayout.dylib"
+          cp "$RUNNER_TEMP/plugins/LCFloatingMenu.dylib" "$APP/HostTweaks/LCFloatingMenu.dylib"
+          ldid -S "$APP/HostTweaks/LCGridLayout.dylib"
+          ldid -S "$APP/HostTweaks/LCFloatingMenu.dylib"
+          xcrun lipo -info "$APP/HostTweaks/LCGridLayout.dylib"
+          xcrun lipo -info "$APP/HostTweaks/LCFloatingMenu.dylib"
           ls -la "$APP/HostTweaks"
-          ls -la "$APP/Frameworks/LCGridLayout.framework" "$APP/Frameworks/LCFloatingMenu.framework"
 
           # --- Entitlements ---------------------------------------------------
           # The archive is built with CODE_SIGNING_ALLOWED=NO, so Xcode neither
