@@ -2,56 +2,70 @@
 
 本仓库是 [LiveContainer](https://github.com/LiveContainer/LiveContainer) 的改造版，
 把 SideKite 2.x（`com.zhosix.sidekite`）中 **ESign 风格软件源**的完整能力移植进
-LiveContainer 的「软件源」标签页，并保持与原 App 一致的界面与交互。
+LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 App。
+
+## 0. 现成产物
+
+- Release 直下（未签名 IPA，需用 AltStore / SideStore / 轻松签 等重签）：
+  <https://github.com/m9DbaddE/LiveContainer-ESign/releases/download/esign-1.0/LiveContainer-ESign.ipa>
+- Actions 产物（每次 push 自动构建）：`.github/workflows/esign-build.yml` → `LiveContainer-ESign.ipa`
+- 解析器测试（无需 macOS）：`.github/workflows/parser-tests.yml` → 82 项断言
 
 ## 1. 功能范围
 
 | 能力 | 说明 |
 |---|---|
-| 源管理 | 添加 / 编辑 / 删除 / 拖动排序 / 批量导入（每行一个 URL）/ 导出（复制全部 URL）/ 内置推荐源 |
-| 源解析 | 明文 JSON、plist、顶层数组、任意嵌套容器（`apps` `applist` `applications` `data` `list` `items` `result` `content` …） |
-| 字段兼容 | 每个逻辑字段都按 SideKite 的别名表匹配：`downloadURL/downloadUrl/download_url/ipa_url/ipaUrl/plist_url/file_url/fileUrl/content/downurl/url/ipa` 等；`appName/app_name/displayName/name`；`bundleId/bundleIdentifier/bid`；`versionString/version_name/versionName/appVersion`；`fileSize/size_bytes/appSize/…`（含 `12.3 MB` 这类人类可读写法）；`iconURL/iconUrl/icon/appicon/logo_url/…`；`updateTime/versionDate/fullDate/…`（时间戳 / ISO8601 / `yyyy-MM-dd`）；`isLocked/locked/needCode/…`；`isPaid/paid/needPay/price/…`；`payURL/codeURL/kamiURL/unlockURL/verifyURL/…` |
-| 加密源 | QNQ（全能签）加密载荷：base64 / hex 膨胀 → AES-128/192/256 的 CBC / ECB 尝试解密，内置已知共享密钥列表，解密结果做 JSON 校验；URL 含 `qnq_` / `nuosike.com` 时优先按 QNQ 处理 |
-| 内置分类 | 全部 / 应用 / 游戏 / 影音 / 插件 / 工具（中英、拼音、数字 id 都能识别） |
-| 付费筛选 | 全部 / 免费 / 收费；仅对 ESign 风格源生效，普通源在启用筛选时被隐藏（与原版提示文案一致） |
-| 锁定与解锁 | 源锁定横幅、解锁码输入、设备 UDID 展示/复制、恢复解锁、清除已解锁状态；解锁记录放 Keychain，源请求同时以 query 与 header 形式携带 `udid` / `code` |
+| 源管理 | 添加 / 编辑 / 删除 / 拖动排序 / 批量导入（每行一个 URL）/ 导出（复制全部 URL）/ 内置推荐源 / 旧版 AltStore 源列表自动迁移 |
+| 源解析 | 明文 JSON、plist、顶层数组、任意嵌套容器（`apps` `applist` `applications` `data` `list` `items` `result` `content` …），包装层 `{"code":200,"data":{...}}` 会自动还原源名/图标/公告 |
+| 字段兼容 | 每个逻辑字段按 SideKite 的别名表匹配：`downloadURL/downloadUrl/download_url/ipa_url/ipaUrl/plist_url/file_url/fileUrl/content/downurl/url/ipa`；`appName/app_name/displayName/name`；`bundleId/bundleIdentifier/bid`；`versionString/version_name/versionName/appVersion`；`fileSize/size_bytes/appSize`（含 `12.3 MB`、`48M` 之类写法）；`iconURL/iconUrl/icon/appicon/logo_url`；`updateTime/versionDate/fullDate`（时间戳/ISO8601/`yyyy-MM-dd`）；`isLocked/locked/needCode`；`isPaid/paid/needPay/price`；`payURL/codeURL/kamiURL/unlockURL/verifyURL`；`versions[]` 版本历史 |
+| 加密源 | QNQ（全能签）载荷：base64 / hex 膨胀 → AES-128/192/256 的 CBC / ECB 全组合尝试，内置已知共享密钥列表，解密结果必须通过 JSON 校验；URL 含 `qnq_`、`nuosike.com`、`/qnq` 时优先按 QNQ 处理 |
+| QNQ 端点 | 只填域名时自动回退到 `/api.php?act=applist`（全能签常用目录接口） |
+| 内置分类 | 全部 / 应用 / 游戏 / 影音 / 插件 / 工具（中英、拼音、数字 id 均可识别） |
+| 付费筛选 | 全部 / 免费 / 收费；仅对 ESign 风格源生效，启用筛选时隐藏不支持的普通源（与原版提示一致） |
+| 锁定与解锁 | 空目录 + 锁定标记（`isLocked`/`needCode`/`encrypted`/`message` 含“解锁/授权/卡密”）判定为需要解锁；解锁码输入、设备 UDID 展示与复制、恢复解锁、清除解锁；解锁记录存 Keychain，请求同时以 query（`udid`/`code`/`unlock_code`/`kami`）与 header（`X-UDID`/`X-Unlock-Code`）携带 |
 | 应用浏览 | 源内应用列表、应用详情（图标、开发者、版本、大小、最低系统、权限、分类、来源、截图、描述、版本历史、Bundle ID 复制）、全部源应用聚合浏览 + 搜索 + 排序 |
 | 排序 | 名称 / 时间 / 大小 / 版本 / 来源，升降序 |
-| 刷新 | 单源刷新、全部刷新、顶部刷新进度卡、下拉刷新、磁盘缓存、并发去重 |
-| 错误提示 | 与原版 `sources.err_*` 文案一一对应：网络失败、超时、HTTP 状态、服务端错误、响应过大、解析失败、加密不兼容、ATS 拦截、VPN Fake-IP、解锁码无效/已使用等 |
-| 安装 | 点击下载直接把 IPA URL 交给 LiveContainer 既有安装流程 |
-| 国际化 | 新增键全部带 `en` 与 `zh-Hans`，其余语言回退英文 |
+| 刷新 | 单源刷新、全部刷新、顶部刷新进度卡、部分失败横幅、下拉刷新、磁盘缓存、旧源并发去重 |
+| 错误提示 | 与 `sources.err_*` 文案一一对应：网络失败、超时、HTTP 状态、服务端错误、响应过大、解析失败、加密不兼容、ATS 拦截、VPN Fake-IP、解锁码无效/已使用等 |
+| 安装 | 点击下载把 IPA URL 交给 LiveContainer 既有安装流程；`plist_url` 面单会先解析出真实 IPA 再安装 |
+| 国际化 | 新增 100+ 键全部带 `en` 与 `zh-Hans`，其余语言回退英文 |
 
 ## 2. 源码位置
 
 ```
 LiveContainerSwiftUI/Views/Sources/
 ├── ESignSourceModels.swift     数据模型、分类/价格/排序枚举、错误目录
-├── ESignParser.swift           宽容解析器（字段别名表 + 容器探测）
-├── ESignQNQCrypto.swift        QNQ 加密载荷解密（CommonCrypto AES）
-├── ESignLoader.swift           网络层、错误映射、解锁参数注入
+├── ESignParser.swift           宽容解析器（别名表 + 容器探测 + 锁定判定 + 版本历史）
+├── ESignQNQCrypto.swift        QNQ 载荷解密（CommonCrypto AES，多密钥/多模式）
+├── ESignLoader.swift           网络层、错误映射、解锁参数注入、api.php 回退、面单解析
 ├── ESignDeviceIdentity.swift   设备标识 + Keychain 封装
-├── ESignSourcesStore.swift     源列表状态、持久化、刷新、解锁生命周期
-├── ESignSourcesView.swift      软件源主界面（工具栏 / 统计 / 空态 / 推荐源）
-├── ESignSourceCardView.swift   源卡片 + 分类/价格胶囊 + 应用行
-├── ESignAppDetailView.swift    应用详情
+├── ESignSourcesStore.swift     源状态、持久化、刷新管线、解锁生命周期
+├── ESignSourcesView.swift      软件源主界面（工具栏 / 统计 / 空态 / 推荐源 / 进度）
+├── ESignSourceCardView.swift   源卡片 + 公告 + 分类/价格胶囊 + 应用行
+├── ESignAppDetailView.swift    应用详情（含版本历史与截图）
 ├── ESignSourceEditors.swift    添加 / 编辑 / 管理 / 筛选 / 排序 / 全部应用
 └── ESignUnlockSheet.swift      解锁流程
 ```
 
 `LiveContainerSwiftUI/Views/LCTabView.swift` 的「软件源」标签页指向 `ESignSourcesView`。
-旧的 `LCAltStoreSourcesView.swift` 保留（其中注册过的源会在首次启动时自动迁移到新列表）。
+旧的 `LCAltStoreSourcesView.swift` 保留，其中注册过的源会在首次启动时迁移。
 
-## 3. 构建
-
-仓库自带一个 GitHub Actions 工作流（`.github/workflows/esign-build.yml`），
-在 `macos-15` 上执行 `xcodebuild archive` 并打包成未签名 IPA：
-
-产物：`LiveContainer-ESign.ipa`（Actions → 运行记录 → Artifacts）。
-
-本地构建步骤与原项目一致：
+## 3. 构建与测试
 
 ```bash
+# CI（推荐）：macos 侧需要 Xcode 27 SDK（上游用到 Liquid Glass API）
+# 触发方式：push 或手动 dispatch
+.github/workflows/esign-build.yml   -> LiveContainer-ESign.ipa
+
+# 解析器测试（Linux，秒级）
+swiftc -o /tmp/parser-tests \
+  LiveContainerSwiftUI/Views/Sources/ESignSourceModels.swift \
+  LiveContainerSwiftUI/Views/Sources/ESignQNQCrypto.swift \
+  LiveContainerSwiftUI/Views/Sources/ESignParser.swift \
+  tests/parser/main.swift
+/tmp/parser-tests
+
+# 本地 macOS 构建
 bash .github/prepare_dependencies.sh
 xcodebuild archive -project LiveContainer.xcodeproj -scheme LiveContainer \
   -sdk iphoneos -arch arm64 -configuration Release -archivePath archive
@@ -59,9 +73,7 @@ xcodebuild archive -project LiveContainer.xcodeproj -scheme LiveContainer \
 
 ## 4. 源格式示例
 
-见 `examples/` 目录：
+- `examples/esign-plain-source.json` —— 明文 ESign 源（含版本历史、付费、锁定条目）
+- `examples/qnq-style-source.json` —— 全能签字段命名风格（`appname` / `downurl` / `filesize` / `typename` / `data.list` 包装）
 
-- `examples/esign-plain-source.json` —— 明文 ESign 源
-- `examples/qnq-style-source.json` —— 全能签 / QNQ 字段命名风格（明文，仅字段名不同）
-
-两者都会被同一个解析器接受。
+两者都由同一个解析器接受，`tests/parser/main.swift` 会对其逐字段断言。
