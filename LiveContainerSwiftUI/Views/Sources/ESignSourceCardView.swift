@@ -46,7 +46,7 @@ struct ESignSourceCardView: View {
             }
             if let error = entry.error {
                 errorBlock(error)
-            } else if entry.isExpanded {
+            } else if entry.isExpanded || !store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 appList
             } else if entry.isLoading {
                 HStack(spacing: 8) {
@@ -260,8 +260,9 @@ struct ESignSourceCardView: View {
     // MARK: - App list
 
     private var appList: some View {
-        VStack(spacing: 10) {
-            if apps.isEmpty {
+        let items = apps
+        return VStack(spacing: 10) {
+            if items.isEmpty {
                 Text(entry.categorySelection == .all && entry.priceSelection == .all
                      ? "lc.sources.no_apps".loc
                      : "lc.sources.filter_no_results".loc)
@@ -269,13 +270,13 @@ struct ESignSourceCardView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                let visible = Array(apps.prefix(50))
+                let visible = Array(items.prefix(50))
                 ForEach(visible) { app in
                     ESignAppRowView(app: app, onInstall: { onInstall(app) })
                         .onTapGesture { onSelectApp(app) }
                 }
-                if apps.count > 50 {
-                    Text("lc.sources.showing_count %@ %@".localizeWithFormat("\(visible.count)", "\(apps.count)"))
+                if items.count > 50 {
+                    Text("lc.sources.showing_count %@ %@".localizeWithFormat("\(visible.count)", "\(items.count)"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)

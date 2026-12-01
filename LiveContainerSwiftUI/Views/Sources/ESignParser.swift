@@ -109,6 +109,29 @@ enum ESignParser {
 
     // MARK: - Source building
 
+    /// Upper bound of app entries kept for one source.
+    static let maximumAppCount = 20000
+
+    /// Wrappers such as `{"code":200,"data":{"name":...,"applist":[...]}}` keep
+    /// the source level metadata one level down. Merge it back to the top so the
+    /// card shows the real name / icon / announcement.
+    static func sourceMetadata(from root: [String: Any], sourceURL: URL) -> [String: Any] {
+        if firstString(root, Keys.sourceName) != nil {
+            return root
+        }
+        for candidate in ["data", "result", "info", "source", "meta", "catalog"] {
+            if let nested = root[candidate] as? [String: Any],
+               firstString(nested, Keys.sourceName) != nil {
+                var merged = nested
+                for (key, value) in root where merged[key] == nil {
+                    merged[key] = value
+                }
+                return merged
+            }
+        }
+        return root
+    }
+
     static func buildSource(from object: Any, sourceURL: URL) throws -> ESignSource {
         var rootDict: [String: Any]?
         var appObjects: [[String: Any]] = []
@@ -140,7 +163,7 @@ enum ESignParser {
             )
         }
 
-        let root = rootDict ?? [:]
+        let root = sourceMetadata(from: rootDict ?? [:], sourceURL: sourceURL)
         let name = firstString(root, Keys.sourceName)
             ?? sourceURL.host
             ?? "lc.sources.unknownSource".loc
@@ -149,7 +172,9 @@ enum ESignParser {
 
         var apps: [ESignApp] = []
         var seenKeys = Set<String>()
-        for appObject in appObjects {
+        // Never render an unbounded catalog: some "all apps" feeds carry tens of
+        // thousands of entries and would stall the UI.
+        for appObject in appObjects.prefix(maximumAppCount) {
             if let app = buildApp(from: appObject, sourceURL: sourceURL, sourceIdentifier: name) {
                 var key = app.bundleIdentifier + "|" + app.version + "|" + (app.downloadURL?.absoluteString ?? "")
                 if key.isEmpty { key = app.name + "|" + app.version }

@@ -91,6 +91,35 @@ enum ESignLoader {
         return ESignLoadResult(source: secondSource, data: second, unlocked: true)
     }
 
+    /// Resolves an `itms-services` manifest (`.plist`) into the real IPA URL.
+    /// ESign sources frequently expose `plist_url` instead of a direct download.
+    static func resolveManifest(_ url: URL, timeout: TimeInterval = 20) async -> URL? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = timeout
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/xml, text/xml, */*", forHTTPHeaderField: "Accept")
+        do {
+            let (data, _) = try await URLSession.shared.data(for: request)
+            guard let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+                  let dict = plist as? [String: Any],
+                  let items = dict["items"] as? [[String: Any]],
+                  let firstItem = items.first,
+                  let assets = firstItem["assets"] as? [[String: Any]] else {
+                return nil
+            }
+            for asset in assets {
+                if let kind = asset["kind"] as? String, kind == "software-package",
+                   let raw = asset["url"] as? String,
+                   let resolved = URL(string: raw) {
+                    return resolved
+                }
+            }
+        } catch {
+            return nil
+        }
+        return nil
+    }
+
     /// Performs a plain fetch without parsing, used for unlock verification.
     static func probe(url: URL, option: ESignRequestOption) async throws -> ESignLoadResult {
         try await load(url: url, option: option)

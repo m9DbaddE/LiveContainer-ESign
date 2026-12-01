@@ -30823,6 +30823,22 @@
         }
       }
     },
+    "lc.sources.partial_results" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some sources could not be loaded."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分软件源无法加载。"
+          }
+        }
+      }
+    },
     "lc.sources.permissions" : {
       "localizations" : {
         "en" : {
@@ -30835,6 +30851,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "权限"
+          }
+        }
+      }
+    },
+    "lc.sources.qnq_source" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ESign / QNQ source"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻松签 / 全能签源"
           }
         }
       }
@@ -31089,6 +31121,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "刷新全部"
+          }
+        }
+      }
+    },
+    "lc.sources.refresh_all_partial" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some sources failed to refresh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分软件源刷新失败"
           }
         }
       }
@@ -32239,6 +32287,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "版本历史"
+          }
+        }
+      }
+    },
+    "lc.sources.web_catalog_source" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web catalog source"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网页目录源"
           }
         }
       }

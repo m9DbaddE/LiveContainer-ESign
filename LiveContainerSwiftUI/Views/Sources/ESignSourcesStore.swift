@@ -97,6 +97,8 @@ final class ESignSourcesStore: ObservableObject {
 
     @Published private(set) var entries: [Entry] = []
     @Published var isRefreshingAll = false
+    /// Number of sources that failed during the last "refresh all" pass.
+    @Published var lastRefreshFailureCount = 0
     @Published var searchQuery = ""
     @Published var sortMode: ESignSortMode = .name
     @Published var sortAscending = true
@@ -327,9 +329,11 @@ final class ESignSourcesStore: ObservableObject {
     func refreshAllSources() async {
         guard !entries.isEmpty else { return }
         isRefreshingAll = true
+        lastRefreshFailureCount = 0
         for id in entries.map({ $0.id }) {
             await refreshSource(id: id)
         }
+        lastRefreshFailureCount = entries.filter { $0.error != nil }.count
         isRefreshingAll = false
     }
 

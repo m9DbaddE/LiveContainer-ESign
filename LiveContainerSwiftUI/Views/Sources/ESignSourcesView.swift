@@ -140,6 +140,8 @@ struct ESignSourcesView: View {
                     summaryChips
                     if store.isRefreshingAll {
                         refreshProgressCard
+                    } else if store.lastRefreshFailureCount > 0 {
+                        partialFailureBanner
                     }
                     ForEach(store.entries) { entry in
                         ESignSourceCardView(
@@ -207,6 +209,24 @@ struct ESignSourcesView: View {
             }
             .buttonStyle(.bordered)
         }
+        .padding(.horizontal)
+    }
+
+    private var partialFailureBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            Text("lc.sources.partial_results".loc)
+                .font(.caption)
+            Spacer()
+            Button {
+                Task { await store.refreshAllSources() }
+            } label: {
+                Text("lc.sources.refresh".loc).font(.caption)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.12)))
         .padding(.horizontal)
     }
 
@@ -336,6 +356,20 @@ struct ESignSourcesView: View {
             }
             return
         }
+        if url.pathExtension.lowercased() == "plist" {
+            Task {
+                guard let resolved = await ESignLoader.resolveManifest(url) else {
+                    errorMessage = "lc.sources.err_parse_failed".loc
+                    return
+                }
+                notifyInstall(resolved)
+            }
+            return
+        }
+        notifyInstall(url)
+    }
+
+    private func notifyInstall(_ url: URL) {
         withAnimation {
             sharedModel.selectedTab = .apps
         }
