@@ -1,0 +1,77 @@
+{
+  "name": "示例 · 轻松签风格源",
+  "identifier": "com.example.esign.demo",
+  "subtitle": "ESign 风格软件源示例",
+  "description": "演示明文 ESign 源的全部可识别字段。",
+  "iconURL": "https://example.com/source-icon.png",
+  "headerURL": "https://example.com/source-header.png",
+  "tintColor": "#3B82F6",
+  "website": "https://example.com",
+  "announcement": {
+    "title": "公告",
+    "content": "这是一个示例源，仅用于验证解析与界面渲染。",
+    "date": "2026-11-30"
+  },
+  "apps": [
+    {
+      "appName": "示例应用 A",
+      "bundleId": "com.example.appa",
+      "version": "2.1.0",
+      "buildVersion": "210",
+      "downloadURL": "https://example.com/ipa/appA-2.1.0.ipa",
+      "iconURL": "https://example.com/icon/appA.png",
+      "developerName": "Example Studio",
+      "subtitle": "演示用应用",
+      "localizedDescription": "演示 ESign 源明文字段解析的应用条目。",
+      "fileSize": "23.4 MB",
+      "versionDate": "2026-11-20 10:30:00",
+      "minOSVersion": "14.0",
+      "appPermissions": "网络访问",
+      "category": "应用",
+      "isPaid": false,
+      "isLocked": false,
+      "screenshotURLs": [
+        "https://example.com/shot/appA-1.png",
+        "https://example.com/shot/appA-2.png"
+      ],
+      "versions": [
+        {
+          "version": "2.1.0",
+          "buildVersion": "210",
+          "downloadURL": "https://example.com/ipa/appA-2.1.0.ipa",
+          "fileSize": "23.4 MB",
+          "date": "2026-11-20"
+        },
+        {
+          "version": "2.0.3",
+          "downloadURL": "https://example.com/ipa/appA-2.0.3.ipa",
+          "fileSize": "23.1 MB",
+          "date": "2026-10-02"
+        }
+      ]
+    },
+    {
+      "name": "示例游戏 B",
+      "bundle": "com.example.gameb",
+      "appVersion": "1.4",
+      "ipa_url": "https://example.com/ipa/gameB-1.4.ipa",
+      "iconUrl": "https://example.com/icon/gameB.png",
+      "author": "Example Games",
+      "size_bytes": 81234567,
+      "updateTime": 1795000000,
+      "classification": "game",
+      "isPaid": true,
+      "payURL": "https://example.com/buy/gameB",
+      "codeURL": "https://example.com/code/gameB"
+    },
+    {
+      "displayName": "示例插件 C",
+      "bundleIdentifier": "com.example.tweakc",
+      "version_name": "0.9.1",
+      "down_url": "https://example.com/ipa/tweakC-0.9.1.ipa",
+      "logo_url": "https://example.com/icon/tweakC.png",
+      "typename": "插件",
+      "locked": true
+    }
+  ]
+}

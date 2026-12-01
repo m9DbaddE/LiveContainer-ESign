@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import UIKit
 import Foundation
 
 struct ESignSourcesView: View {
@@ -25,6 +26,7 @@ struct ESignSourcesView: View {
     @State private var pendingRemoval: ESignSourcesStore.Entry?
     @State private var errorMessage: String?
     @State private var showingBrowseAll = false
+    @State private var showingManage = false
     @State private var isViewAppeared = false
     @State private var installNotice: ESignApp?
 
@@ -63,6 +65,9 @@ struct ESignSourcesView: View {
             ESignAllSourcesAppsView(store: store, isPresented: $showingBrowseAll) { app in
                 install(app: app)
             }
+        }
+        .sheet(isPresented: $showingManage) {
+            ESignManageSourcesSheet(store: store, isPresented: $showingManage)
         }
         .alert("lc.common.error".loc, isPresented: Binding(
             get: { errorMessage != nil },
@@ -133,6 +138,9 @@ struct ESignSourcesView: View {
                     emptyState
                 } else {
                     summaryChips
+                    if store.isRefreshingAll {
+                        refreshProgressCard
+                    }
                     ForEach(store.entries) { entry in
                         ESignSourceCardView(
                             store: store,
@@ -202,6 +210,28 @@ struct ESignSourcesView: View {
         .padding(.horizontal)
     }
 
+    private var refreshProgressCard: some View {
+        let total = max(store.entries.count, 1)
+        let done = store.entries.filter { !$0.isLoading }.count
+        let fraction = Double(done) / Double(total)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.mini)
+                Text("lc.sources.refresh_progress".loc)
+                    .font(.caption)
+                Spacer()
+                Text("\(done)/\(total)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            ProgressView(value: min(max(fraction, 0), 1))
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14)
+            .fill(Color(uiColor: UIColor.secondarySystemBackground)))
+        .padding(.horizontal)
+    }
+
     private var recommendedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("lc.sources.recommended".loc)
@@ -263,6 +293,11 @@ struct ESignSourcesView: View {
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Button {
+                    showingManage = true
+                } label: {
+                    Label("lc.sources.manage".loc, systemImage: "list.bullet")
+                }
+                Button {
                     showingSortSheet = true
                 } label: {
                     Label("lc.sources.sort".loc, systemImage: "arrow.up.arrow.down")
@@ -271,6 +306,11 @@ struct ESignSourcesView: View {
                     showingFilterSheet = true
                 } label: {
                     Label("lc.sources.filter".loc, systemImage: "line.3.horizontal.decrease.circle")
+                }
+                Button {
+                    showingBrowseAll = true
+                } label: {
+                    Label("lc.sources.browse_all_apps".loc, systemImage: "square.grid.2x2")
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")

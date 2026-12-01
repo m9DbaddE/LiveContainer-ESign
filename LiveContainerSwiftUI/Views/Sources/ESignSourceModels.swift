@@ -8,7 +8,6 @@
 //
 
 import Foundation
-import SwiftUI
 
 // MARK: - Categories
 
@@ -97,6 +96,32 @@ enum ESignPriceFilter: String, CaseIterable, Identifiable, Codable, Hashable, Se
 
 // MARK: - App model
 
+/// One entry of the version history list.
+struct ESignAppVersion: Identifiable, Hashable, Sendable {
+    let id: String
+    var version: String
+    var buildVersion: String?
+    var sizeBytes: Int64?
+    var releaseDate: Date?
+    var downloadURL: URL?
+    var notes: String?
+
+    var sizeText: String? {
+        guard let sizeBytes, sizeBytes > 0 else { return nil }
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useMB, .useGB, .useKB]
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: sizeBytes)
+    }
+
+    var displayVersion: String {
+        if let buildVersion, !buildVersion.isEmpty, buildVersion != version {
+            return "\(version) (\(buildVersion))"
+        }
+        return version
+    }
+}
+
 /// A single app entry of an ESign style source.
 struct ESignApp: Identifiable, Hashable, Sendable {
     let id: String
@@ -130,6 +155,8 @@ struct ESignApp: Identifiable, Hashable, Sendable {
     var sourceIdentifier: String
     /// Raw category string as returned by the source (kept for the metadata chips).
     var rawCategory: String?
+    /// Full version history, newest first.
+    var versions: [ESignAppVersion]
 
     var sizeText: String? {
         guard let sizeBytes, sizeBytes > 0 else { return nil }

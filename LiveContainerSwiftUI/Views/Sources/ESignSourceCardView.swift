@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import UIKit
 import Foundation
 
 struct ESignSourceCardView: View {
@@ -282,12 +283,11 @@ struct ESignSourceCardView: View {
             }
         }
     }
-
-    static let dateFormatter: DateFormatter = {
+static var dateFormatter: DateFormatter {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter
-    }()
+    }
 }
 
 // MARK: - Chip

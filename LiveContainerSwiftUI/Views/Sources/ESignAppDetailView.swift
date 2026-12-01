@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import UIKit
 import Foundation
 
 struct ESignAppDetailView: View {
@@ -24,6 +25,9 @@ struct ESignAppDetailView: View {
                     header
                     actionRow
                     metadataChips
+                    if app.versions.count > 1 {
+                        versionHistory
+                    }
                     if !app.screenshotURLs.isEmpty {
                         screenshots
                     }
@@ -179,6 +183,44 @@ struct ESignAppDetailView: View {
             .fill(Color(uiColor: UIColor.secondarySystemBackground)))
     }
 
+    private var versionHistory: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("lc.sources.version_history".loc)
+                .font(.headline)
+            ForEach(Array(app.versions.prefix(12))) { version in
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(version.displayVersion.isEmpty ? version.version : version.displayVersion)
+                            .font(.footnote).bold()
+                        HStack(spacing: 6) {
+                            if let date = version.releaseDate {
+                                Text(Self.dateFormatter.string(from: date))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if let size = version.sizeText {
+                                Text(size)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Spacer()
+                    if let url = version.downloadURL {
+                        Link(destination: url) {
+                            Image(systemName: "arrow.down.circle")
+                                .foregroundStyle(.tint)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(9)
+                .background(RoundedRectangle(cornerRadius: 10)
+                    .fill(Color(uiColor: UIColor.secondarySystemBackground)))
+            }
+        }
+    }
+
     private var screenshots: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("lc.sources.screenshots".loc)
@@ -245,10 +287,9 @@ struct ESignAppDetailView: View {
             }
         }
     }
-
-    static let dateFormatter: DateFormatter = {
+static var dateFormatter: DateFormatter {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
         return formatter
-    }()
+    }
 }

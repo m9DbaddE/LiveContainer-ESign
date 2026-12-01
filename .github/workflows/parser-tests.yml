@@ -1,0 +1,33 @@
+name: Parser Tests (Linux)
+
+on:
+  push:
+    branches: [ "**" ]
+  workflow_dispatch:
+
+jobs:
+  parser-tests:
+    name: ESign parser test harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: '5.10.1'
+
+      - name: Compile harness
+        run: |
+          set -e
+          swiftc -Onone -o /tmp/parser-tests \
+            LiveContainerSwiftUI/Views/Sources/ESignSourceModels.swift \
+            LiveContainerSwiftUI/Views/Sources/ESignQNQCrypto.swift \
+            LiveContainerSwiftUI/Views/Sources/ESignParser.swift \
+            tests/parser/main.swift
+
+      - name: Run tests
+        run: |
+          set -e
+          /tmp/parser-tests

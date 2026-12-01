@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import UIKit
 import Foundation
 
 // MARK: - Add
@@ -173,7 +174,7 @@ struct ESignSourceEditSheet: View {
                 if let entry {
                     Section {
                         HStack {
-                            Text("lc.sources.count".localizeWithFormat("\(entry.appCount)"))
+                            Text("lc.sources.count %@".localizeWithFormat("\(entry.appCount)"))
                             Spacer()
                             Text(entry.lastUpdated.map { Self.dateFormatter.string(from: $0) } ?? "-")
                                 .foregroundStyle(.secondary)
@@ -241,12 +242,11 @@ struct ESignSourceEditSheet: View {
         await store.updateSource(id: entryID, urlString: urlText, customName: nameText)
         isPresented = false
     }
-
-    static let dateFormatter: DateFormatter = {
+static var dateFormatter: DateFormatter {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
         return formatter
-    }()
+    }
 }
 
 // MARK: - Filter
@@ -328,6 +328,75 @@ struct ESignSortSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("lc.common.done".loc) { isPresented = false }
+                }
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+}
+
+// MARK: - Manage (reorder / remove)
+
+struct ESignManageSourcesSheet: View {
+    @ObservedObject var store: ESignSourcesStore
+    @Binding var isPresented: Bool
+
+    @State private var selection: Set<String> = []
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section {
+                    ForEach(store.entries) { entry in
+                        HStack(spacing: 10) {
+                            ESignRemoteIcon(url: entry.iconURL, size: 32, cornerRadius: 8)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.displayName)
+                                    .font(.subheadline).bold()
+                                    .lineLimit(1)
+                                Text(entry.stored.url)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Text("\(entry.appCount)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .onMove { indices, newOffset in
+                        store.moveSource(from: indices, to: newOffset)
+                    }
+                    .onDelete { indices in
+                        let ids = indices.compactMap { index -> String? in
+                            guard index < store.entries.count else { return nil }
+                            return store.entries[index].id
+                        }
+                        for id in ids {
+                            store.removeSource(id: id)
+                        }
+                    }
+                } header: {
+                    Text("lc.sources.manage.current".loc)
+                } footer: {
+                    Text("lc.sources.manage.reorder_hint".loc)
+                        .font(.caption2)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("lc.sources.manage".loc)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("lc.common.close".loc) { isPresented = false }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        UIPasteboard.general.string = store.entries.map { $0.stored.url }.joined(separator: "\n")
+                    } label: {
+                        Label("lc.sources.export".loc, systemImage: "square.and.arrow.up")
+                    }
                 }
             }
         }

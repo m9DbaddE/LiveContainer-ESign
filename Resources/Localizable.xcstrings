@@ -29904,6 +29904,22 @@
         }
       }
     },
+    "lc.sources.export" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export Sources"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出软件源"
+          }
+        }
+      }
+    },
     "lc.sources.file_size" : {
       "localizations" : {
         "en" : {
@@ -30415,6 +30431,22 @@
         }
       }
     },
+    "lc.sources.manage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage Sources"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理软件源"
+          }
+        }
+      }
+    },
     "lc.sources.manage.current" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -30659,6 +30691,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无可用的推荐源。"
+          }
+        }
+      }
+    },
+    "lc.sources.manage.reorder_hint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to reorder, swipe to remove."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拖动可调整顺序，左滑可移除。"
           }
         }
       }
@@ -31041,6 +31089,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "刷新全部"
+          }
+        }
+      }
+    },
+    "lc.sources.refresh_progress" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refreshing sources..."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在刷新软件源..."
           }
         }
       }
@@ -32159,6 +32223,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "版本"
+          }
+        }
+      }
+    },
+    "lc.sources.version_history" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version History"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "版本历史"
           }
         }
       }

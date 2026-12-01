@@ -276,6 +276,7 @@ enum ESignParser {
 
         let isLocked = firstBool(dict, Keys.isLocked) ?? false
         let isPaid = firstBool(dict, Keys.isPaid) ?? false
+        let versions = buildVersionHistory(from: dict, base: sourceURL)
 
         let app = ESignApp(
             id: bundleId.isEmpty ? (downloadURL?.absoluteString ?? name) : bundleId,
@@ -299,9 +300,51 @@ enum ESignParser {
             payURL: firstURL(dict, Keys.payURL, base: sourceURL),
             codeURL: firstURL(dict, Keys.codeURL, base: sourceURL),
             sourceIdentifier: sourceIdentifier,
-            rawCategory: categoryRaw
+            rawCategory: categoryRaw,
+            versions: versions
         )
         return app
+    }
+
+    /// Builds the version history list. Falls back to a single synthetic entry
+    /// carrying the top level download information.
+    static func buildVersionHistory(from dict: [String: Any], base: URL) -> [ESignAppVersion] {
+        var result: [ESignAppVersion] = []
+        if let versionsValue = firstValue(dict, Keys.versions) {
+            for (index, item) in versionArray(versionsValue).enumerated() {
+                guard let versionDict = item as? [String: Any] else { continue }
+                let version = firstString(versionDict, Keys.version) ?? ""
+                let download = resolveDownloadURL(firstString(versionDict, Keys.download), base: base)
+                let entry = ESignAppVersion(
+                    id: "\(version)-\(index)",
+                    version: version,
+                    buildVersion: firstString(versionDict, Keys.build),
+                    sizeBytes: firstSize(versionDict, Keys.size),
+                    releaseDate: firstDate(versionDict, Keys.date),
+                    downloadURL: download,
+                    notes: firstString(versionDict, Keys.appDescription)
+                )
+                if !entry.version.isEmpty || entry.downloadURL != nil {
+                    result.append(entry)
+                }
+            }
+        }
+        if result.isEmpty {
+            let version = firstString(dict, Keys.version) ?? ""
+            let download = resolveDownloadURL(firstString(dict, Keys.download), base: base)
+            if !version.isEmpty || download != nil {
+                result.append(ESignAppVersion(
+                    id: "current",
+                    version: version,
+                    buildVersion: firstString(dict, Keys.build),
+                    sizeBytes: firstSize(dict, Keys.size),
+                    releaseDate: firstDate(dict, Keys.date),
+                    downloadURL: download,
+                    notes: firstString(dict, Keys.appDescription)
+                ))
+            }
+        }
+        return result
     }
 
     static func versionArray(_ value: Any) -> [Any] {
@@ -372,9 +415,6 @@ enum ESignParser {
             return trimmed
         }
         if let number = value as? NSNumber {
-            if CFGetTypeID(number) == CFBooleanGetTypeID() {
-                return number.boolValue ? "true" : "false"
-            }
             return number.stringValue
         }
         return nil
@@ -429,7 +469,6 @@ enum ESignParser {
     static func firstSize(_ dict: [String: Any], _ keys: [String]) -> Int64? {
         guard let value = firstValue(dict, keys) else { return nil }
         if let number = value as? NSNumber {
-            if CFGetTypeID(number) == CFBooleanGetTypeID() { return nil }
             return number.int64Value
         }
         if let string = value as? String {
@@ -490,7 +529,7 @@ enum ESignParser {
         return Date(timeIntervalSince1970: value)
     }
 
-    static let dateFormatters: [DateFormatter] = {
+    static var dateFormatters: [DateFormatter] {
         let formats = [
             "yyyy-MM-dd'T'HH:mm:ssZ",
             "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
@@ -508,7 +547,7 @@ enum ESignParser {
             formatter.dateFormat = format
             return formatter
         }
-    }()
+    }
 
     static func parseDate(_ raw: String) -> Date? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
