@@ -89,6 +89,11 @@ static void LCSignPluginCopies(NSArray<NSURL *> *urls) {
     dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, 45 * NSEC_PER_SEC));
 }
 
+static NSString *LCHostPluginLaunchMarker(void) {
+    NSString *caches = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES) firstObject];
+    return [caches stringByAppendingPathComponent:@"lc-host-plugins.launching"];
+}
+
 // Signing must happen after the run loop is up: doing it before main() stalls the
 // launch and the watchdog kills the process.
 static void LCScheduleBundledPluginSigning(NSString *tweakFolder, NSArray<NSURL *> *urls, BOOL loadTweaksToSelf) {
@@ -1055,13 +1060,30 @@ int LiveContainerMain(int argc, char *argv[]) {
     }
 #endif
 
+    // Crash guard: if the previous launch died during the plugin bootstrap the
+    // marker is still on disk, so this launch skips the plugins entirely instead
+    // of crash-looping.
+    NSString *launchMarker = LCHostPluginLaunchMarker();
+    BOOL previousLaunchUnclean = [[NSFileManager defaultManager] fileExistsAtPath:launchMarker];
+    if (!previousLaunchUnclean) {
+        [[NSFileManager defaultManager] createFileAtPath:launchMarker contents:[NSData data] attributes:nil];
+    }
+
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (bundledPluginsDisabled) {
+            return;
+        }
+        if (previousLaunchUnclean) {
+            NSLog(@"[LC] Previous launch ended during the plugin bootstrap; skipping the bundled host plugins");
             return;
         }
         NSString *hostTweakFolder = LCGlobalTweakFolder();
         NSArray<NSURL *> *copies = LCInstallBundledPlugins(hostTweakFolder);
         LCScheduleBundledPluginSigning(hostTweakFolder, copies, loadTweaksToSelf);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(6.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [[NSFileManager defaultManager] removeItemAtPath:launchMarker error:nil];
+            NSLog(@"[LC] Bundled host plugin bootstrap finished");
+        });
     });
 
     int (*LiveContainerSwiftUIMain)(void) = dlsym(LiveContainerSwiftUIHandle, "main");
