@@ -109,6 +109,52 @@ enum ESignParser {
 
     // MARK: - Source building
 
+    /// True when the payload only carries locked / non downloadable entries.
+    static func needsUnlock(apps: [ESignApp]) -> Bool {
+        if apps.isEmpty { return true }
+        return apps.allSatisfy { $0.downloadURL == nil || $0.isLocked }
+    }
+
+    /// Heuristic: does this document claim that a code or an authorisation is
+    /// required before apps become available?
+    static func payloadIndicatesLock(data: Data) -> Bool {
+        guard let object = decodeObject(from: data) else { return false }
+        return payloadIndicatesLock(object: object, depth: 0)
+    }
+
+    static func payloadIndicatesLock(object: Any, depth: Int) -> Bool {
+        guard depth < 3 else { return false }
+        if let dict = object as? [String: Any] {
+            for key in ["isLocked", "locked", "lock", "needCode", "need_code", "codeRequired", "auth",
+                        "needAuth", "encrypted", "isEncrypt", "isEncrypted", "is_qnq", "isQNQ"] {
+                if let value = dict[key] {
+                    if let bool = value as? Bool, bool { return true }
+                    if let number = value as? NSNumber, number.boolValue { return true }
+                    if let string = value as? String,
+                       ["1", "true", "yes", "locked"].contains(string.lowercased()) { return true }
+                }
+            }
+            for key in ["message", "msg", "notice", "tips", "error"] {
+                if let string = dict[key] as? String {
+                    let lowered = string.lowercased()
+                    if lowered.contains("unlock") || lowered.contains("解锁") || lowered.contains("授权")
+                        || lowered.contains("验证码") || lowered.contains("卡密") {
+                        return true
+                    }
+                }
+            }
+            for (_, value) in dict {
+                if payloadIndicatesLock(object: value, depth: depth + 1) { return true }
+            }
+        }
+        if let list = object as? [Any] {
+            for item in list.prefix(5) where payloadIndicatesLock(object: item, depth: depth + 1) {
+                return true
+            }
+        }
+        return false
+    }
+
     /// Upper bound of app entries kept for one source.
     static let maximumAppCount = 20000
 

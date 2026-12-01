@@ -28,7 +28,51 @@ enum ESignLoader {
 
     // MARK: - Public
 
+    /// QNQ style sources are frequently published as a bare host; the catalog is
+    /// then served from `/api.php?act=applist`. Try the given address first and
+    /// fall back to that endpoint for host-only addresses.
+    static func candidateURLs(for url: URL) -> [URL] {
+        var list = [url]
+        let path = url.path
+        if path.isEmpty || path == "/" {
+            if var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                components.path = "/api.php"
+                components.queryItems = [URLQueryItem(name: "act", value: "applist")]
+                if let apiURL = components.url, apiURL != url {
+                    list.append(apiURL)
+                }
+            }
+        }
+        return list
+    }
+
     static func load(url: URL, option: ESignRequestOption) async throws -> ESignLoadResult {
+        var lastError: ESignSourceError = .parseFailed
+        let candidates = candidateURLs(for: url)
+        for (index, candidate) in candidates.enumerated() {
+            do {
+                return try await loadSingle(url: candidate, option: option)
+            } catch let error as ESignSourceError {
+                lastError = error
+                // Only fall back on "nothing usable here" style failures.
+                let isLast = index == candidates.count - 1
+                switch error {
+                case .unlockRequired, .parseFailed, .unsupportedAddress(_),
+                     .httpStatus(_, _), .serverApplication(_):
+                    if isLast { throw error }
+                    continue
+                default:
+                    throw error
+                }
+            } catch {
+                lastError = .unexpected
+                if index == candidates.count - 1 { throw lastError }
+            }
+        }
+        throw lastError
+    }
+
+    private static func loadSingle(url: URL, option: ESignRequestOption) async throws -> ESignLoadResult {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             throw ESignSourceError.unsupportedAddress(url.host ?? url.absoluteString)
         }
@@ -46,14 +90,14 @@ enum ESignLoader {
         let first = try await fetch(url: url, option: requestOption, withCredentials: false)
         let firstSource = try ESignParser.parse(data: first, sourceURL: url)
 
-        let needsUnlock = firstSource.apps.isEmpty || firstSource.apps.allSatisfy { $0.downloadURL == nil || $0.isLocked }
-        guard needsUnlock else {
+        let requiresUnlock = ESignParser.needsUnlock(apps: firstSource.apps)
+        guard requiresUnlock else {
             return ESignLoadResult(source: firstSource, data: first, unlocked: false)
         }
 
         // Not unlocked yet and no code available: report the unlock requirement.
         guard let code = requestOption.unlockCode?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else {
-            if firstSource.apps.isEmpty {
+            if firstSource.apps.isEmpty && ESignParser.payloadIndicatesLock(data: first) {
                 throw ESignSourceError.unlockRequired
             }
             return ESignLoadResult(source: firstSource, data: first, unlocked: false)

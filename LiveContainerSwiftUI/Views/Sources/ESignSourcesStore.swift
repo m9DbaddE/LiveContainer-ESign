@@ -48,6 +48,8 @@ final class ESignSourcesStore: ObservableObject {
         var isExpanded: Bool = false
         var unlockRecord: ESignUnlockRecord?
         var unlockState: ESignUnlockState = .idle
+        /// True when the last refresh reported that the source needs unlocking.
+        var needsUnlock: Bool = false
         /// Non nil while a refresh is running, 0...1
         var refreshProgress: Double?
 
@@ -87,6 +89,7 @@ final class ESignSourcesStore: ObservableObject {
                 && lhs.priceSelection == rhs.priceSelection
                 && lhs.isExpanded == rhs.isExpanded
                 && lhs.unlockState == rhs.unlockState
+                && lhs.needsUnlock == rhs.needsUnlock
                 && lhs.refreshProgress == rhs.refreshProgress
         }
 
@@ -357,6 +360,7 @@ final class ESignSourcesStore: ObservableObject {
             entries[current].lastUpdated = Date()
             entries[current].isLoading = false
             entries[current].refreshProgress = nil
+            entries[current].needsUnlock = false
             if result.unlocked {
                 entries[current].unlockState = .unlocked
             }
@@ -369,6 +373,8 @@ final class ESignSourcesStore: ObservableObject {
             entries[current].error = message
             if let sourceError = error as? ESignSourceError, case .unlockRequired = sourceError {
                 entries[current].unlockState = .idle
+                entries[current].needsUnlock = true
+                entries[current].error = nil
             }
         }
     }
@@ -427,6 +433,7 @@ final class ESignSourcesStore: ObservableObject {
             entries[current].error = nil
             entries[current].lastUpdated = Date()
             entries[current].refreshProgress = nil
+            entries[current].needsUnlock = false
             let record = ESignUnlockRecord(code: trimmed, unlockedAt: Date(), expiresAt: nil)
             saveUnlockRecord(record, for: entries[current].stored.url)
             storeCache(result.data, for: url)

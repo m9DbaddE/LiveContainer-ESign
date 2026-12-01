@@ -38,7 +38,7 @@ struct ESignSourceCardView: View {
             if showsPriceFilter {
                 priceChips
             }
-            if entry.isLocked {
+            if entry.isLocked || entry.needsUnlock {
                 lockBanner
             }
             if let progress = entry.refreshProgress {
@@ -100,7 +100,7 @@ struct ESignSourceCardView: View {
                     Button(action: onRefresh) {
                         Label("lc.sources.refresh".loc, systemImage: "arrow.clockwise")
                     }
-                    if entry.isLocked {
+                    if entry.isLocked || entry.needsUnlock {
                         Button(action: onUnlock) {
                             Label("lc.sources.unlock".loc, systemImage: "lock.open")
                         }
@@ -245,7 +245,7 @@ struct ESignSourceCardView: View {
             HStack(spacing: 12) {
                 Button("lc.sources.refresh".loc, action: onRefresh)
                     .font(.footnote)
-                if entry.isLocked {
+                if entry.isLocked || entry.needsUnlock {
                     Button("lc.sources.unlock".loc, action: onUnlock)
                         .font(.footnote)
                 }

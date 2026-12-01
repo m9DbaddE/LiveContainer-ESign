@@ -211,7 +211,40 @@ check(!ESignQNQCrypto.isQNQPayloadMarker(["name": "x"]), "no marker")
 check(ESignQNQCrypto.dataFromEncoded("aGVsbG8=") != nil, "base64 decoding")
 check(ESignQNQCrypto.dataFromEncoded("616263") != nil, "hex decoding")
 
+// MARK: - Unlock detection
+
+log("\n[9] unlock detection")
+do {
+    let lockedJSON = """
+    {"code":200,"message":"请先解锁","apps":[]}
+    """.data(using: .utf8)!
+    check(ESignParser.payloadIndicatesLock(data: lockedJSON), "locked payload detected by message")
+
+    let plainJSON = """
+    {"name":"x","apps":[]}
+    """.data(using: .utf8)!
+    check(!ESignParser.payloadIndicatesLock(data: plainJSON), "plain empty payload is not locked")
+
+    let flagJSON = """
+    {"locked":true,"apps":[]}
+    """.data(using: .utf8)!
+    check(ESignParser.payloadIndicatesLock(data: flagJSON), "locked flag detected")
+
+    check(ESignParser.needsUnlock(apps: []), "empty catalog needs unlock probe")
+    let url = URL(string: "https://example.com/s.json")!
+    let source = try ESignParser.parse(data: loadJSON("examples/esign-plain-source.json"), sourceURL: url)
+    check(!ESignParser.needsUnlock(apps: source.apps), "downloadable catalog is unlocked")
+
+    var lockedApps = source.apps
+    for index in lockedApps.indices {
+        lockedApps[index].isLocked = true
+        lockedApps[index].downloadURL = nil
+    }
+    check(ESignParser.needsUnlock(apps: lockedApps), "all locked entries need unlock")
+}
+
 // MARK: - Error paths
+
 
 log("\n[8] error paths")
 do {
