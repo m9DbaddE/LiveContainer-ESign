@@ -76,12 +76,60 @@ jobs:
           ldid -S "$APP/Frameworks/LCFloatingMenu.dylib"
           xcrun lipo -info "$APP/Frameworks/LCGridLayout.dylib"
           xcrun lipo -info "$APP/Frameworks/LCFloatingMenu.dylib"
+
+          # --- Entitlements ---------------------------------------------------
+          # The archive is built with CODE_SIGNING_ALLOWED=NO, so Xcode neither
+          # expands the $(...) variables nor embeds any entitlements. Resigning
+          # tools read the existing entitlements of every executable to learn
+          # which capabilities (App Group, keychain groups, ...) are required;
+          # without this the App Group is silently dropped and LiveContainer
+          # loses access to its shared container.
+          python3 build-support/make-entitlements.py "$RUNNER_TEMP/entitlements"
+          ENTS="$RUNNER_TEMP/entitlements"
+          ldid -S"$ENTS/LC-app.plist" "$APP/LiveContainer"
+          ldid -S"$ENTS/LC-LaunchAppExtension.plist" "$APP/PlugIns/LaunchAppExtension.appex/LaunchAppExtension"
+          ldid -S"$ENTS/LC-ShareExtension.plist" "$APP/PlugIns/ShareExtension.appex/ShareExtension"
+          ldid -S"$ENTS/LC-LiveProcess.plist" "$APP/PlugIns/LiveProcess.appex/LiveProcess"
+
+          mkdir -p "$RUNNER_TEMP/entitlements-export"
+          for pair in "LiveContainer:$APP/LiveContainer" \
+                      "LaunchAppExtension:$APP/PlugIns/LaunchAppExtension.appex/LaunchAppExtension" \
+                      "ShareExtension:$APP/PlugIns/ShareExtension.appex/ShareExtension" \
+                      "LiveProcess:$APP/PlugIns/LiveProcess.appex/LiveProcess"; do
+            name="${pair%%:*}"
+            binary="${pair#*:}"
+            ldid -e "$binary" > "$RUNNER_TEMP/entitlements-export/$name.plist"
+            grep -q "com.apple.security.application-groups" "$RUNNER_TEMP/entitlements-export/$name.plist" \
+              || { echo "::error::$name is missing com.apple.security.application-groups"; exit 1; }
+            grep -q "group.com.SideStore.SideStore" "$RUNNER_TEMP/entitlements-export/$name.plist" \
+              || { echo "::error::$name is missing the SideStore app group"; exit 1; }
+            echo "--- $name entitlements"
+            sed -n '1,14p' "$RUNNER_TEMP/entitlements-export/$name.plist"
+          done
+
+          # AltStore / SideStore also inspect Info.plist for the preferred group.
+          if ! /usr/libexec/PlistBuddy -c 'Print :ALTAppGroups' "$APP/Info.plist" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c 'Add :ALTAppGroups array' "$APP/Info.plist"
+            /usr/libexec/PlistBuddy -c 'Add :ALTAppGroups:0 string group.com.SideStore.SideStore' "$APP/Info.plist"
+          fi
+          /usr/libexec/PlistBuddy -c 'Print :ALTAppGroups' "$APP/Info.plist"
+
           mkdir -p "$RUNNER_TEMP/Payload"
           cp -R "$APP" "$RUNNER_TEMP/Payload/"
           cd "$RUNNER_TEMP"
           zip -qry LiveContainer-ESign.ipa Payload
           ls -la LiveContainer-ESign.ipa
           shasum -a 256 LiveContainer-ESign.ipa | tee LiveContainer-ESign.ipa.sha256
+
+      - name: Upload entitlements
+        uses: actions/upload-artifact@v4
+        with:
+          name: entitlements
+          path: |
+            ${{ runner.temp }}/entitlements/*.plist
+            ${{ runner.temp }}/entitlements-export/*.plist
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4

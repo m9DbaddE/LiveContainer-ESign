@@ -78,6 +78,28 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
 | LCGridLayout.dylib | <https://github.com/m9DbaddE/LiveContainer-ESign/releases/download/esign-1.0/LCGridLayout.dylib> |
 | LCFloatingMenu.dylib | <https://github.com/m9DbaddE/LiveContainer-ESign/releases/download/esign-1.0/LCFloatingMenu.dylib> |
 
+## 1.7 Entitlements（重签工具识别 App Group）
+
+归档用 `CODE_SIGNING_ALLOWED=NO`，Xcode 既不展开 `$(...)` 变量也不嵌入 entitlements，
+于是 IPA 里没有任何权限声明；AltStore / SideStore / 轻松签 这类重签工具读不到
+`com.apple.security.application-groups`，重签后会把 App Group 丢掉，LiveContainer
+就拿不到共享容器（多 LC、共享 tweak、JITLess 诊断等一起失效）。
+
+修复（CI 打包阶段）：
+
+1. `build-support/make-entitlements.py` 把四个模板的变量展开为固定值
+   （`$(APP_GROUP_SIDESTORE)` → `group.com.SideStore.SideStore`、
+   `$(APP_GROUP_ALTSTORE)` → `group.com.rileytestut.AltStore`、
+   `$(DEVELOPMENT_TEAM)` / `$(AppIdentifierPrefix)` → `AAAAA11111`、
+   `$(PRODUCT_BUNDLE_IDENTIFIER)` → `com.kdt.livecontainer`），并校验展开结果仍是合法 plist 且保留两个 App Group；
+2. `ldid -S<plist>` 分别给主可执行与三个 appex 注入 entitlements：
+   `LiveContainer`、`PlugIns/LaunchAppExtension.appex/LaunchAppExtension`、
+   `PlugIns/ShareExtension.appex/ShareExtension`、`PlugIns/LiveProcess.appex/LiveProcess`；
+3. `ldid -e` 回读每个二进制，用 `grep` 断言 `com.apple.security.application-groups`
+   与 `group.com.SideStore.SideStore` 都在，否则构建直接失败；
+4. `Info.plist` 补 `ALTAppGroups = [group.com.SideStore.SideStore]`（AltStore/SideStore 的约定键）；
+5. 展开后的模板与回读结果一起作为 `entitlements` artifact 上传，便于核对。
+
 ## 2. 源码位置
 
 ```
@@ -100,6 +122,7 @@ LiveContainerSwiftUI/Views/Sources/
 宿主插件相关：
 
 ```
+build-support/make-entitlements.py  展开模板变量，生成可注入的 entitlements
 ThirdParty/                         上游源码（LCGridLayout v24 / LCFloatingMenu 1.0.48）+ SOURCES.json
 ThirdParty/build-plugins.sh         编译两个 dylib
 LiveContainer/LCBootstrap.m         LCInstallBundledHostPlugins() + LCLoadTweaksToSelf 默认开启
