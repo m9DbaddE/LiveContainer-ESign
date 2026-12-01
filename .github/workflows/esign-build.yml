@@ -1,0 +1,77 @@
+name: Build LiveContainer + ESign Sources
+
+on:
+  push:
+    branches: [ "**" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build unsigned IPA (LiveContainer + ESign source support)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep -i xcode || true
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer || true
+          xcodebuild -version
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Prepare dependencies
+        run: |
+          bash .github/prepare_dependencies.sh
+          ls -la Dependencies || true
+
+      - name: Build archive
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project LiveContainer.xcodeproj \
+            -scheme LiveContainer \
+            -sdk iphoneos \
+            -arch arm64 \
+            -configuration Release \
+            -archivePath "$RUNNER_TEMP/archive.xcarchive" \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ENABLE_USER_SCRIPT_SANDBOXING=NO \
+            | tail -n 200
+
+      - name: Package unsigned IPA
+        run: |
+          set -e
+          APP="$RUNNER_TEMP/archive.xcarchive/Products/Applications/LiveContainer.app"
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry LiveContainer-ESign.ipa Payload
+          ls -la LiveContainer-ESign.ipa
+          shasum -a 256 LiveContainer-ESign.ipa | tee LiveContainer-ESign.ipa.sha256
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiveContainer-ESign.ipa
+          path: |
+            ${{ runner.temp }}/LiveContainer-ESign.ipa
+            ${{ runner.temp }}/LiveContainer-ESign.ipa.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            ${{ runner.temp }}/archive.xcarchive/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,551 @@
+//
+//  ESignParser.swift
+//  LiveContainerSwiftUI
+//
+//  Tolerant catalog parser for ESign style sources.
+//
+//  ESign / 轻松签 / 全能签 sources come in a wide range of shapes:
+//  * plain JSON documents, plist documents or arrays of apps
+//  * nested containers (`apps`, `applist`, `data`, `list`, `items`, ...)
+//  * base64 / hex AES encrypted QNQ payloads
+//  * dozens of aliases for every logical field
+//
+//  The alias tables below intentionally mirror the reference implementation so
+//  that a source that works in SideKite works here as well.
+//
+
+import Foundation
+
+enum ESignParser {
+
+    // MARK: - Field alias tables
+
+    enum Keys {
+        static let name = ["name", "title", "sourceName", "source_name", "repoName", "sname", "appName_title"]
+        static let sourceName = ["name", "title", "sourceName", "source_name", "repoName", "sname"]
+        static let identifier = ["identifier", "id", "sourceId", "source_id", "bundleId", "bundle"]
+        static let subtitle = ["subtitle", "sub", "caption", "shortDescription", "short_description"]
+        static let description = ["description", "desc", "intro", "detail", "detailText", "sourceDescription", "notice"]
+        static let icon = ["iconURL", "iconUrl", "icon", "sourceicon", "sourceIcon", "logo", "logo_url", "logoUrl", "image", "imageURL", "avatar"]
+        static let header = ["headerURL", "headerUrl", "header", "banner", "bannerURL", "bannerUrl", "cover"]
+        static let tint = ["tintColor", "color", "tint", "themeColor"]
+        static let website = ["website", "web", "home", "homepage", "homePage", "site", "link", "sourceURL"]
+        static let announcement = ["announcement", "announcementContent", "news", "notice", "bulletin", "gonggao", "gg"]
+        static let announcementTitle = ["announcementTitle", "newsTitle", "noticeTitle", "title"]
+
+        static let apps = ["apps", "applist", "appList", "applications", "applicationsList", "data", "list", "items",
+                           "result", "results", "content", "applistdata", "appListData", "softlist", "softList",
+                           "软件", "应用"]
+
+        // app level
+        static let appName = ["appName", "app_name", "displayName", "display_name", "name", "title", "appname", "softName"]
+        static let bundleId = ["bundleId", "bundleID", "bundleid", "bundle", "bundleIdentifier", "bid", "appBundleId"]
+        static let version = ["versionString", "version_name", "versionName", "appVersion", "version", "ver", "appversion"]
+        static let build = ["buildVersion", "buildVersionString", "buildNumber", "build_number", "build", "buildversion"]
+        static let download = ["downloadURL", "downloadUrl", "download_url", "ipa_url", "ipaUrl", "ipaURL", "plist_url",
+                               "plistUrl", "file_url", "fileUrl", "content", "downurl", "downUrl", "down_url", "down",
+                               "url", "ipa", "link", "installUrl", "install_url", "latestDownloadURL"]
+        static let size = ["fileSize", "filesize", "size_bytes", "file_size", "appSize", "appsize", "size", "length", "fileSizeBytes"]
+        static let appIcon = ["iconURL", "iconUrl", "icon_url", "icon", "artworkURL", "artworkUrl", "logo_url", "appicon",
+                              "appicon_url", "image", "imageURL", "img"]
+        static let screenshots = ["screenshotURLs", "screenshots", "screenshotURL", "screenshot", "preview", "previewImages",
+                                  "images", "imgs", "imgList", "screenShots", "sliderImages"]
+        static let developer = ["developerName", "developer", "author", "publisher", "dev", "team", "corp", "company"]
+        static let appSubtitle = ["subtitle", "sub", "short", "caption", "desc_short"]
+        static let appDescription = ["localizedDescription", "description", "desc", "detail", "intro", "appDescription",
+                                     "descriptionText", "longDescription", "detailText"]
+        static let date = ["versionDate", "version_date", "updateTime", "updateDate", "update_time", "upTime", "fullDate",
+                           "date", "updated", "releaseDate", "time"]
+        static let minOS = ["minOSVersion", "minOsVersion", "minimumOsVersion", "minimum_os_version", "minos", "min_os", "os"]
+        static let permissions = ["appPermissions", "permissions", "perms", "permission"]
+        static let category = ["category", "sourceCategoryRaw", "typename", "typeName", "type", "class", "categoryName",
+                               "kind", "classify", "classification"]
+        static let isLocked = ["isLocked", "locked", "lock", "is_lock", "needCode", "codeRequired", "auth", "authorized"]
+        static let isPaid = ["isPaid", "paid", "is_paid", "isPay", "needPay", "pay", "price", "isCharge", "charge"]
+        static let isLanZouCloud = ["isLanZouCloud", "lanzou", "isLanzou"]
+        static let payURL = ["payURL", "payUrl", "payurl", "pay_url", "paymentURL", "paymentUrl", "payment_url",
+                             "buyURL", "buyUrl", "buyurl", "buy_url", "purchaseURL", "purchaseUrl", "purchase_url",
+                             "shopURL", "shopUrl", "shop_url"]
+        static let codeURL = ["codeURL", "codeUrl", "codeurl", "code_url", "getCodeURL", "getCodeUrl", "get_code_url",
+                              "kamiURL", "kamiUrl", "kami_url", "cardURL", "cardUrl", "card_url",
+                              "unlockURL", "unlockUrl", "unlock_url", "verifyURL", "verifyUrl", "verify_url"]
+        static let versions = ["versions", "versionList", "version_list", "history"]
+    }
+
+    // MARK: - Entry point
+
+    static func parse(data: Data, sourceURL: URL) throws -> ESignSource {
+        if let object = decodeObject(from: data) {
+            return try buildSource(from: object, sourceURL: sourceURL)
+        }
+        // Maybe the whole body is an encrypted QNQ blob.
+        if let object = ESignQNQCrypto.decodeEncryptedData(data) {
+            return try buildSource(from: object, sourceURL: sourceURL)
+        }
+        throw ESignSourceError.parseFailed
+    }
+
+    static func decodeObject(from data: Data) -> Any? {
+        if let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) {
+            return object
+        }
+        if let object = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) {
+            return object
+        }
+        if let text = String(data: data, encoding: .utf8) {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            // JSON wrapped in a JSON string
+            if trimmed.hasPrefix("\""), let innerData = trimmed.data(using: .utf8),
+               let innerString = try? JSONDecoder().decode(String.self, from: innerData) {
+                return ESignQNQCrypto.decodeEncryptedString(innerString)
+                    ?? decodeObject(from: Data(innerString.utf8))
+            }
+            if !trimmed.isEmpty, !trimmed.hasPrefix("{"), !trimmed.hasPrefix("[") {
+                return ESignQNQCrypto.decodeEncryptedString(trimmed)
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Source building
+
+    static func buildSource(from object: Any, sourceURL: URL) throws -> ESignSource {
+        var rootDict: [String: Any]?
+        var appObjects: [[String: Any]] = []
+
+        if let array = object as? [Any] {
+            appObjects = array.compactMap { $0 as? [String: Any] }
+        } else if var dict = object as? [String: Any] {
+            rootDict = dict
+            appObjects = extractAppList(from: &dict, sourceURL: sourceURL)
+            rootDict = dict
+        } else {
+            throw ESignSourceError.parseFailed
+        }
+
+        guard !appObjects.isEmpty || rootDict != nil else {
+            throw ESignSourceError.parseFailed
+        }
+
+        let root = rootDict ?? [:]
+        let name = firstString(root, Keys.sourceName)
+            ?? sourceURL.host
+            ?? "lc.sources.unknownSource".loc
+
+        let announcement = parseAnnouncement(from: root)
+
+        var apps: [ESignApp] = []
+        var seenKeys = Set<String>()
+        for appObject in appObjects {
+            if let app = buildApp(from: appObject, sourceURL: sourceURL, sourceIdentifier: name) {
+                var key = app.bundleIdentifier + "|" + app.version + "|" + (app.downloadURL?.absoluteString ?? "")
+                if key.isEmpty { key = app.name + "|" + app.version }
+                if seenKeys.contains(key) { continue }
+                seenKeys.insert(key)
+                apps.append(app)
+            }
+        }
+
+        if apps.isEmpty && appObjects.count > 0 {
+            // The container existed but nothing usable was inside it.
+            throw ESignSourceError.parseFailed
+        }
+
+        return ESignSource(
+            url: sourceURL,
+            name: name,
+            identifier: firstString(root, Keys.identifier),
+            subtitle: firstString(root, Keys.subtitle),
+            description: firstString(root, Keys.description),
+            iconURL: firstURL(root, Keys.icon, base: sourceURL),
+            headerURL: firstURL(root, Keys.header, base: sourceURL),
+            tintColorHex: firstString(root, Keys.tint),
+            websiteURL: firstURL(root, Keys.website, base: sourceURL),
+            announcement: announcement,
+            apps: apps
+        )
+    }
+
+    /// Finds the app array, digging through nested containers and encrypted payloads.
+    static func extractAppList(from dict: inout [String: Any], sourceURL: URL) -> [[String: Any]] {
+        // 1. direct containers
+        for key in Keys.apps {
+            if let value = dict[key] {
+                if let list = appArray(from: value, sourceURL: sourceURL) {
+                    return list
+                }
+                if let nested = value as? [String: Any] {
+                    var inner = nested
+                    let found = extractAppList(from: &inner, sourceURL: sourceURL)
+                    if !found.isEmpty {
+                        dict[key] = inner
+                        return found
+                    }
+                }
+            }
+        }
+
+        // 2. value scan: first array whose elements look like app entries
+        for (key, value) in dict {
+            if let list = value as? [Any] {
+                let candidates = list.compactMap { $0 as? [String: Any] }
+                if candidates.contains(where: looksLikeApp) {
+                    return candidates
+                }
+                _ = key
+            }
+        }
+
+        // 3. nested dictionary scan
+        for (_, value) in dict {
+            if var nested = value as? [String: Any] {
+                let found = extractAppList(from: &nested, sourceURL: sourceURL)
+                if !found.isEmpty { return found }
+            }
+        }
+
+        return []
+    }
+
+    static func appArray(from value: Any, sourceURL: URL) -> [[String: Any]]? {
+        if let list = value as? [Any] {
+            let candidates = list.compactMap { $0 as? [String: Any] }
+            if !candidates.isEmpty && candidates.contains(where: looksLikeApp) {
+                return candidates
+            }
+            return nil
+        }
+        if let string = value as? String {
+            if let object = ESignQNQCrypto.decodeEncryptedString(string) {
+                return appArray(from: object, sourceURL: sourceURL)
+            }
+            return nil
+        }
+        if let data = value as? Data {
+            if let object = ESignQNQCrypto.decodeEncryptedData(data) {
+                return appArray(from: object, sourceURL: sourceURL)
+            }
+        }
+        if let nested = value as? [String: Any] {
+            var inner = nested
+            let found = extractAppList(from: &inner, sourceURL: sourceURL)
+            if !found.isEmpty { return found }
+        }
+        return nil
+    }
+
+    static func looksLikeApp(_ dict: [String: Any]) -> Bool {
+        let hasName = Keys.appName.contains { dict[$0] != nil }
+        let hasDownload = Keys.download.contains { dict[$0] != nil }
+        let hasBundle = Keys.bundleId.contains { dict[$0] != nil }
+        return hasDownload || (hasName && hasBundle)
+    }
+
+    // MARK: - App building
+
+    static func buildApp(from dict: [String: Any], sourceURL: URL, sourceIdentifier: String) -> ESignApp? {
+        let name = firstString(dict, Keys.appName)
+        var downloadString = firstString(dict, Keys.download)
+        var versionString = firstString(dict, Keys.version)
+        var buildString = firstString(dict, Keys.build)
+        var sizeValue = firstSize(dict, Keys.size)
+        var dateValue = firstDate(dict, Keys.date)
+
+        // AltStore / v2 style sources keep the payload inside `versions`.
+        if downloadString == nil, let versionsValue = firstValue(dict, Keys.versions) {
+            versionsValueLoop: for item in versionArray(versionsValue) {
+                guard let versionDict = item as? [String: Any] else { continue }
+                if let nested = firstString(versionDict, Keys.download) {
+                    downloadString = nested
+                    if versionString == nil { versionString = firstString(versionDict, Keys.version) }
+                    if buildString == nil { buildString = firstString(versionDict, Keys.build) }
+                    if sizeValue == nil { sizeValue = firstSize(versionDict, Keys.size) }
+                    if dateValue == nil { dateValue = firstDate(versionDict, Keys.date) }
+                    break versionsValueLoop
+                }
+            }
+        }
+
+        let downloadURL = resolveDownloadURL(downloadString, base: sourceURL)
+
+        guard let name, !name.isEmpty else { return nil }
+        if name.count > 512 { return nil }
+
+        let bundleId = firstString(dict, Keys.bundleId) ?? ""
+        let categoryRaw = firstString(dict, Keys.category)
+
+        let isLocked = firstBool(dict, Keys.isLocked) ?? false
+        let isPaid = firstBool(dict, Keys.isPaid) ?? false
+
+        let app = ESignApp(
+            id: bundleId.isEmpty ? (downloadURL?.absoluteString ?? name) : bundleId,
+            name: name,
+            bundleIdentifier: bundleId,
+            version: versionString ?? "",
+            buildVersion: buildString,
+            developer: firstString(dict, Keys.developer),
+            subtitle: firstString(dict, Keys.appSubtitle),
+            appDescription: firstString(dict, Keys.appDescription),
+            iconURL: firstURL(dict, Keys.appIcon, base: sourceURL),
+            screenshotURLs: urlList(dict, Keys.screenshots, base: sourceURL),
+            downloadURL: downloadURL,
+            sizeBytes: sizeValue,
+            updateDate: dateValue,
+            minOSVersion: firstString(dict, Keys.minOS),
+            permissions: firstString(dict, Keys.permissions),
+            category: ESignCategory.match(categoryRaw),
+            isPaid: isPaid,
+            isLocked: isLocked,
+            payURL: firstURL(dict, Keys.payURL, base: sourceURL),
+            codeURL: firstURL(dict, Keys.codeURL, base: sourceURL),
+            sourceIdentifier: sourceIdentifier,
+            rawCategory: categoryRaw
+        )
+        return app
+    }
+
+    static func versionArray(_ value: Any) -> [Any] {
+        if let list = value as? [Any] { return list }
+        if let string = value as? String, let object = ESignQNQCrypto.decodeEncryptedString(string) as? [Any] {
+            return object
+        }
+        return []
+    }
+
+    /// Handles `itms-services://?action=download-manifest&url=...` wrappers,
+    /// relative URLs and escaped URLs.
+    static func resolveDownloadURL(_ raw: String?, base: URL) -> URL? {
+        guard var raw, !raw.isEmpty else { return nil }
+        raw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        raw = raw.replacingOccurrences(of: " ", with: "%20")
+
+        if raw.lowercased().hasPrefix("itms-services://") {
+            if let components = URLComponents(string: raw),
+               let inner = components.queryItems?.first(where: { $0.name.lowercased() == "url" })?.value,
+               let innerURL = URL(string: inner) {
+                return innerURL
+            }
+            return nil
+        }
+
+        // Percent-encoded absolute URL
+        if raw.lowercased().hasPrefix("http%3a") || raw.lowercased().hasPrefix("https%3a") {
+            if let decoded = raw.removingPercentEncoding, let url = URL(string: decoded) {
+                return url
+            }
+        }
+
+        if raw.hasPrefix("//"), let url = URL(string: "https:" + raw) {
+            return url
+        }
+
+        if let url = URL(string: raw), url.scheme != nil {
+            return url
+        }
+
+        return URL(string: raw, relativeTo: base)?.absoluteURL
+    }
+
+    // MARK: - Value helpers
+
+    static func firstValue(_ dict: [String: Any], _ keys: [String]) -> Any? {
+        for key in keys {
+            if let value = dict[key], !(value is NSNull) {
+                return value
+            }
+        }
+        // case-insensitive fallback
+        let lowered = Dictionary(dict.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
+        for key in keys {
+            if let value = lowered[key.lowercased()], !(value is NSNull) {
+                return value
+            }
+        }
+        return nil
+    }
+
+    static func firstString(_ dict: [String: Any], _ keys: [String]) -> String? {
+        guard let value = firstValue(dict, keys) else { return nil }
+        if let string = value as? String {
+            let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || trimmed == "null" { return nil }
+            return trimmed
+        }
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                return number.boolValue ? "true" : "false"
+            }
+            return number.stringValue
+        }
+        return nil
+    }
+
+    static func firstBool(_ dict: [String: Any], _ keys: [String]) -> Bool? {
+        guard let value = firstValue(dict, keys) else { return nil }
+        if let bool = value as? Bool { return bool }
+        if let number = value as? NSNumber { return number.boolValue }
+        if let string = value as? String {
+            let lowered = string.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if ["1", "true", "yes", "y", "是", "付费", "收费", "locked", "lock"].contains(lowered) { return true }
+            if ["0", "false", "no", "n", "否", "免费", "free", "unlocked"].contains(lowered) { return false }
+        }
+        return nil
+    }
+
+    static func firstURL(_ dict: [String: Any], _ keys: [String], base: URL) -> URL? {
+        guard let raw = firstString(dict, keys) else { return nil }
+        return resolveURL(raw, base: base)
+    }
+
+    static func resolveURL(_ raw: String, base: URL) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if trimmed.hasPrefix("//"), let url = URL(string: "https:" + trimmed) { return url }
+        if let url = URL(string: trimmed), url.scheme != nil { return url }
+        return URL(string: trimmed, relativeTo: base)?.absoluteURL
+    }
+
+    static func urlList(_ dict: [String: Any], _ keys: [String], base: URL) -> [URL] {
+        guard let value = firstValue(dict, keys) else { return [] }
+        if let list = value as? [Any] {
+            return list.compactMap { item -> URL? in
+                if let string = item as? String { return resolveURL(string, base: base) }
+                if let nested = item as? [String: Any] {
+                    if let url = firstString(nested, ["url", "src", "image", "imageURL", "path"]) {
+                        return resolveURL(url, base: base)
+                    }
+                }
+                return nil
+            }
+        }
+        if let string = value as? String {
+            let separators = CharacterSet(charactersIn: ",;\n ")
+            let parts = string.components(separatedBy: separators).filter { !$0.isEmpty }
+            return parts.compactMap { resolveURL($0, base: base) }
+        }
+        return []
+    }
+
+    static func firstSize(_ dict: [String: Any], _ keys: [String]) -> Int64? {
+        guard let value = firstValue(dict, keys) else { return nil }
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() { return nil }
+            return number.int64Value
+        }
+        if let string = value as? String {
+            return parseSize(string)
+        }
+        return nil
+    }
+
+    /// Supports raw byte counts as well as human readable strings such as
+    /// `12.3 MB`, `1.2G`, `980 KiB`.
+    static func parseSize(_ raw: String) -> Int64? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty else { return nil }
+        if let plain = Int64(trimmed) { return plain }
+
+        let pattern = "^([0-9]+(?:\\.[0-9]+)?)\\s*([kmgt]?i?b|[kmgt])?$"
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+              match.numberOfRanges >= 2,
+              let numberRange = Range(match.range(at: 1), in: trimmed),
+              let value = Double(trimmed[numberRange]) else {
+            return nil
+        }
+        var unit = "b"
+        if match.numberOfRanges >= 3, let unitRange = Range(match.range(at: 2), in: trimmed) {
+            unit = String(trimmed[unitRange])
+        }
+        let multiplier: Double
+        switch unit {
+        case "k", "kb": multiplier = 1024
+        case "ki", "kib": multiplier = 1024
+        case "m", "mb": multiplier = 1024 * 1024
+        case "mi", "mib": multiplier = 1024 * 1024
+        case "g", "gb": multiplier = 1024 * 1024 * 1024
+        case "gi", "gib": multiplier = 1024 * 1024 * 1024
+        case "t", "tb": multiplier = 1024 * 1024 * 1024 * 1024
+        default: multiplier = 1
+        }
+        return Int64(value * multiplier)
+    }
+
+    static func firstDate(_ dict: [String: Any], _ keys: [String]) -> Date? {
+        guard let value = firstValue(dict, keys) else { return nil }
+        if let number = value as? NSNumber {
+            return dateFromTimestamp(number.doubleValue)
+        }
+        if let string = value as? String {
+            return parseDate(string)
+        }
+        return nil
+    }
+
+    static func dateFromTimestamp(_ value: Double) -> Date? {
+        guard value > 0 else { return nil }
+        if value > 1_000_000_000_000 { // milliseconds
+            return Date(timeIntervalSince1970: value / 1000)
+        }
+        return Date(timeIntervalSince1970: value)
+    }
+
+    static let dateFormatters: [DateFormatter] = {
+        let formats = [
+            "yyyy-MM-dd'T'HH:mm:ssZ",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd HH:mm",
+            "yyyy-MM-dd",
+            "yyyy/MM/dd HH:mm:ss",
+            "yyyy/MM/dd",
+            "MM-dd-yyyy"
+        ]
+        return formats.map { format in
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(secondsFromGMT: 0)
+            formatter.dateFormat = format
+            return formatter
+        }
+    }()
+
+    static func parseDate(_ raw: String) -> Date? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let timestamp = Double(trimmed) { return dateFromTimestamp(timestamp) }
+        if let iso = ISO8601DateFormatter().date(from: trimmed) { return iso }
+        for formatter in dateFormatters {
+            if let date = formatter.date(from: trimmed) { return date }
+        }
+        return nil
+    }
+
+    static func parseAnnouncement(from root: [String: Any]) -> ESignAnnouncement? {
+        guard let value = firstValue(root, Keys.announcement) else { return nil }
+        if let string = value as? String {
+            let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : ESignAnnouncement(title: nil, content: trimmed, date: nil)
+        }
+        if let dict = value as? [String: Any] {
+            let content = firstString(dict, ["content", "text", "body", "message", "value", "desc", "description"])
+                ?? firstString(dict, ["title"])
+            guard let content, !content.isEmpty else { return nil }
+            return ESignAnnouncement(
+                title: firstString(dict, ["title", "name", "head"]),
+                content: content,
+                date: firstDate(dict, ["date", "time", "updateTime", "createTime"])
+            )
+        }
+        if let list = value as? [Any] {
+            let strings = list.compactMap { $0 as? String }
+            if !strings.isEmpty {
+                return ESignAnnouncement(title: nil, content: strings.joined(separator: "\n"), date: nil)
+            }
+            if let first = list.first as? [String: Any] {
+                return parseAnnouncement(from: ["announcement": first])
+            }
+        }
+        return nil
+    }
+}
