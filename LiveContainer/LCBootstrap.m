@@ -59,9 +59,47 @@ static NSArray<NSString *> *LCBundledHostPluginNames(NSString *folder) {
 // TweakLoader's constructor only runs once per process: when it was already used
 // for the user's own tweaks we load the bundled plugins ourselves, after
 // CydiaSubstrate is in place.
+// Earlier builds copied the plugins into the host tweak folder as loose dylibs;
+// those copies carry an ad-hoc signature and make TweakLoader report
+// "code signature invalid". Remove them when found.
+static void LCRemoveLegacyBundledPluginCopies(void) {
+    NSString *tweakFolder = nil;
+    if (isSharedBundle) {
+        NSURL *appGroupPath = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:[LCSharedUtils appGroupID]];
+        tweakFolder = [appGroupPath.path stringByAppendingPathComponent:@"LiveContainer/Tweaks"];
+    } else {
+        NSString *docPath = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].lastObject.path;
+        tweakFolder = [docPath stringByAppendingPathComponent:@"Tweaks"];
+    }
+    for (NSString *name in @[ @"LCGridLayout.dylib", @"LCFloatingMenu.dylib" ]) {
+        NSString *path = [tweakFolder stringByAppendingPathComponent:name];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:path]) {
+            if ([[NSFileManager defaultManager] removeItemAtPath:path error:nil]) {
+                NSLog(@"[LC] Removed legacy bundled plugin copy %@", path);
+            }
+        }
+    }
+}
+
 static void LCLoadBundledHostPluginsDirect(NSString *folder) {
+    NSFileManager *fileManager = NSFileManager.defaultManager;
     for (NSString *name in LCBundledHostPluginNames(folder)) {
         NSString *path = [folder stringByAppendingPathComponent:name];
+        if ([name hasSuffix:@".framework"]) {
+            // Frameworks keep the signed binary inside; HostTweaks only holds a
+            // symlink to it.
+            NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"Info.plist"]];
+            NSString *binary = info[@"CFBundleExecutable"];
+            if (![binary isKindOfClass:NSString.class] || binary.length == 0) {
+                NSLog(@"[LC] Bundled host plugin %@ has no CFBundleExecutable", name);
+                continue;
+            }
+            path = [path stringByAppendingPathComponent:binary];
+        }
+        if (![fileManager fileExistsAtPath:path]) {
+            NSLog(@"[LC] Bundled host plugin missing: %@", path);
+            continue;
+        }
         void *handle = dlopen(path.UTF8String, RTLD_LAZY | RTLD_GLOBAL);
         if (handle) {
             NSLog(@"[LC] Loaded bundled host plugin %@", name);
@@ -982,6 +1020,8 @@ int LiveContainerMain(int argc, char *argv[]) {
     BOOL bundledPluginsDisabled = [lcUserDefaults boolForKey:@"LCBundledPluginsDisabled"];
     NSString *bundledTweakFolder = LCBundledHostTweakFolder();
     BOOL tweakLoaderLoaded = NO;
+
+    LCRemoveLegacyBundledPluginCopies();
 
 #if TARGET_OS_MACCATALYST || TARGET_OS_SIMULATOR
     if (loadTweaksToSelf) {

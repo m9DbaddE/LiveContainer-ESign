@@ -42,19 +42,24 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
 注入方式（源码级，非改包，且**只进宿主进程**）：
 
 1. 两个 dylib 由 `ThirdParty/build-plugins.sh` 用上游自带脚本编译（LCGridLayout 用 `scripts/build.sh`；
-   LCFloatingMenu 用 `LCOrbit/Build/build.sh`，失败时回退到等价的直编命令），产物复制到
-   `LiveContainer.app/HostTweaks/`。插件源码保持上游最新开发版原样，未打任何补丁。
-2. `LCBootstrap.m` 在 SwiftUI 加载之后、`main()` 之前把 `LC_GLOBAL_TWEAKS_FOLDER` 指向
-   `LiveContainer.app/HostTweaks`，然后 `dlopen Frameworks/TweakLoader.dylib` —— 与导入一个
-   tweak 完全相同的路径：TweakLoader 会先加载 CydiaSubstrate，再逐个加载该目录里的二进制。
-   因为目录在 app bundle 内、而 Guest 启动时会把该环境变量重设为自己的 tweak 根目录，
-   所以两个插件只出现在宿主进程里，不会注入到任何 Guest。
-3. 若用户同时打开了上游的 `LCLoadTweaksToSelf`（把自己的 tweaks 注入宿主），TweakLoader 的
-   constructor 已经为那个全局目录跑过一次（它每个进程只执行一次），此时内置插件改用等价的
-   `dlopen`（CydiaSubstrate 已就绪）加载，两条路径互不影响。
-4. 需要临时停用内置插件时写入 UserDefaults `LCBundledPluginsDisabled = YES`。
-5. `HostTweaks/` 位于 app bundle 内，重签工具（AltStore / SideStore / 轻松签）会连同整包一起
-   用真实证书签名，满足 iOS 对 dlopen 库的签名校验；TweakLoader 加载失败时会按上游行为弹错误提示。
+   LCFloatingMenu 用 `LCOrbit/Build/build.sh`，失败时回退到等价的直编命令）。插件源码保持上游
+   最新开发版原样，未打任何补丁。
+2. **签名**决定了能不能 dlopen。散装 `.dylib` 即使放进 `Frameworks/`，重签工具也只给它保留
+   ad-hoc 签名，装到设备上就是
+   `dlopen(...): code signature invalid ... (errno=1)`（真机日志已确认）。因此两个插件被打包成
+   `.framework`：`Frameworks/LCGridLayout.framework/LCGridLayout`、
+   `Frameworks/LCFloatingMenu.framework/LCFloatingMenu`（各带 Info.plist），嵌套 framework 是
+   平台要求必须签名的东西，AltStore / SideStore / 轻松签 会连同整包用真实证书重签它们。
+3. **加载**走官方 TweakLoader：`HostTweaks/` 里只放两个指向上述 framework 的符号链接，
+   `LCBootstrap.m` 在 `main()` 之前把 `LC_GLOBAL_TWEAKS_FOLDER` 指向 `HostTweaks/` 再
+   `dlopen Frameworks/TweakLoader.dylib`。TweakLoader 先加载 CydiaSubstrate，再按 Info.plist
+   的 `CFBundleExecutable` 加载每个 `.framework`。Guest 启动时会把该环境变量重设为自己的 tweak
+   根目录，所以插件不会出现在任何 Guest 里。
+4. 若用户同时打开上游的 `LCLoadTweaksToSelf`，TweakLoader 的 constructor 已为那个全局目录跑过
+   （每进程只执行一次），内置插件改用等价的 `dlopen`（解析 framework 内二进制）加载。
+5. 旧版曾把散装 dylib 复制进 `Documents/Tweaks`，`LCBootstrap` 启动时会把这些遗留副本删掉，
+   避免 TweakLoader 继续报签名错误。
+6. 需要临时停用内置插件时写入 UserDefaults `LCBundledPluginsDisabled = YES`。
 
 上游源码以 vendored 形式放在 `ThirdParty/`（记录于 `ThirdParty/SOURCES.json`），需要跟随时替换目录即可。
 
@@ -77,7 +82,7 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
   `group.com.rileytestut.AltStore`）、`keychain-access-groups`（128 个 `…com.kdt.livecontainer.shared[.N]`）、
   `application-identifier`、`team-identifier`、`get-task-allow`、healthkit 与 increased-memory-limit；
   `LaunchAppExtension` / `ShareExtension` 含同样的两个 App Group
-- IPA 内没有 `Documents/Tweaks` 条目；插件位于 `LiveContainer.app/HostTweaks/`，
+- 插件以 `.framework` 形式位于 `Frameworks/`（`HostTweaks/` 内是指向它们的符号链接），
   `LiveContainerShared` 里是 `[LC] Loaded bundled host plugins via TweakLoader (%@)` /
   `[LC] Failed to load bundled host plugin %@: %s`，证明加载走的是官方 TweakLoader 且只进宿主
 - 包体 5,807,106 字节；SHA-256 以 Release 里的 `LiveContainer-ESign.ipa.sha256` 为准
