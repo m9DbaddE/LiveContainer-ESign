@@ -719,6 +719,9 @@ struct ESignAppRowView: View {
         .background(RoundedRectangle(cornerRadius: 16)
             .fill(Color(uiColor: UIColor.secondarySystemBackground)))
         .contentShape(RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("source-app-\(app.id)")
+        .accessibilityLabel(accessibilityText)
         .contextMenu {
             Button {
                 onDetail()
@@ -801,6 +804,16 @@ struct ESignAppRowView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label.loc)
+    }
+
+    /// Reference `SourceAppRow.primaryAccessibilityIdentifier` + the combined label
+    /// built from the row facts.
+    private var accessibilityText: String {
+        var parts = [app.name]
+        if !app.version.isEmpty { parts.append(app.displayVersion) }
+        if let developer = app.developer, !developer.isEmpty { parts.append(developer) }
+        if app.isLocked { parts.append("lc.sources.locked".loc) }
+        return parts.joined(separator: ", ")
     }
 
     private var metadataText: String {
