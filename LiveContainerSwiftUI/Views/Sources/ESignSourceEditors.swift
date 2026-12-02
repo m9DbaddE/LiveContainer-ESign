@@ -526,6 +526,10 @@ struct ESignAllSourcesAppsView: View {
     @Binding var isPresented: Bool
     var onInstall: (ESignApp) -> Void
 
+    /// Reference `SourceAppAllSourcesSortOption{name, size, date, source}`: the
+    /// merged list has no version dimension.
+    static let aggregateSortModes: [ESignSortMode] = [.name, .size, .date, .source]
+
     @State private var detailApp: ESignApp?
     @State private var visibleCount = ESignSourcesStore.initialPageSize
 
@@ -564,6 +568,18 @@ struct ESignAllSourcesAppsView: View {
                                           symbol: nil,
                                           isSelected: store.browsePrice == filter) {
                                     store.browsePrice = filter
+                                }
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Self.aggregateSortModes) { mode in
+                                ESignChip(title: mode.titleKey.loc,
+                                          symbol: nil,
+                                          isSelected: store.sortMode == mode) {
+                                    store.sortMode = mode
                                 }
                             }
                         }
