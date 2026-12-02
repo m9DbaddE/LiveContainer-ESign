@@ -317,8 +317,15 @@ struct ESignSourceCardView: View {
             .buttonStyle(.plain)
             newsRow(news[0])
             if showsAllNews {
-                ForEach(Array(news.dropFirst())) { item in
-                    newsRow(item)
+                // Reference `_sourceNewsCarouselHeight` + `__showsAllNews`: the extra
+                // entries are a horizontal carousel, not a stacked list.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(news.dropFirst())) { item in
+                            newsRow(item)
+                                .frame(width: 280)
+                        }
+                    }
                 }
             }
         }
