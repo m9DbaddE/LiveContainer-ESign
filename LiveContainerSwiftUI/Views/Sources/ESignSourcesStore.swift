@@ -545,12 +545,20 @@ final class ESignSourcesStore: ObservableObject {
         }
     }
 
-    func clearUnlock(urlString: String) {
-        ESignKeychain.delete(account: Self.unlockAccount(for: urlString))
-        if let index = entries.firstIndex(where: { $0.stored.url == urlString }) {
+    @discardableResult
+    func clearUnlock(urlString: String) -> Bool {
+        let account = Self.unlockAccount(for: urlString)
+        ESignKeychain.delete(account: account)
+        // Reference `SourceUnlockPersistenceStatus`: a delete that did not take must be
+        // reported, otherwise the UI claims the unlock is gone while it is still there.
+        let cleared = ESignKeychain.load(account: account) == nil
+        if cleared, let index = entries.firstIndex(where: { $0.stored.url == urlString }) {
             entries[index].unlockRecord = nil
             entries[index].unlockState = .idle
+        } else if !cleared {
+            notice = "lc.sources.unlock_cleanup_pending".loc
         }
+        return cleared
     }
 
     static func unlockAccount(for urlString: String) -> String {
