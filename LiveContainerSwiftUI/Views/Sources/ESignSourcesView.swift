@@ -28,6 +28,7 @@ struct ESignSourcesView: View {
     /// Unlocking without a device UDID first opens the UDID editor, then resumes.
     @State private var pendingUnlockAfterUDID: ESignSourcesStore.Entry?
     @State private var pendingRemoval: ESignSourcesStore.Entry?
+    @State private var pendingBatchRemoval: Set<String>?
     @State private var errorMessage: String?
     @State private var showingBrowseAll = false
     @State private var isViewAppeared = false
@@ -40,7 +41,13 @@ struct ESignSourcesView: View {
                 .toolbar { toolbar }
                 .searchable(text: $store.searchQuery, placement: .navigationBarDrawer(displayMode: .always),
                             prompt: Text("lc.sources.search_all_apps".loc))
-                .safeAreaInset(edge: .bottom) { fixedActionArea }
+                .safeAreaInset(edge: .bottom) {
+                    if store.isSelectingSources {
+                        batchSelectionBar
+                    } else {
+                        fixedActionArea
+                    }
+                }
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .sheet(isPresented: $showingAddSheet) {
@@ -109,6 +116,22 @@ struct ESignSourcesView: View {
             Button("lc.common.cancel".loc, role: .cancel) { pendingRemoval = nil }
         } message: {
             Text("lc.sources.removeConfirmation.message %@".localizeWithFormat(pendingRemoval?.displayName ?? ""))
+        }
+        .alert("lc.sources.delete_confirm".loc, isPresented: Binding(
+            get: { pendingBatchRemoval != nil },
+            set: { if !$0 { pendingBatchRemoval = nil } })
+        ) {
+            Button("lc.common.remove".loc, role: .destructive) {
+                if let ids = pendingBatchRemoval {
+                    store.removeSources(ids: ids)
+                    store.endSourceSelection()
+                }
+                pendingBatchRemoval = nil
+            }
+            Button("lc.common.cancel".loc, role: .cancel) { pendingBatchRemoval = nil }
+        } message: {
+            Text("lc.sources.selected_count %@"
+                .localizeWithFormat("\(pendingBatchRemoval?.count ?? 0)"))
         }
         .alert("lc.sources.installRequiresUnlock".loc, isPresented: Binding(
             get: { installNotice != nil },
@@ -202,8 +225,14 @@ struct ESignSourcesView: View {
                                 onInstall: { app in install(app: app) },
                                 onSelectApp: { app in detailApp = app },
                                 onToggleExpand: { store.toggleExpanded(entry.id) },
-                                onLoadMore: { store.loadMore(for: entry.id) }
+                                onLoadMore: { store.loadMore(for: entry.id) },
+                                isSelecting: store.isSelectingSources,
+                                isSelected: store.selectedSourceIDs.contains(entry.id),
+                                onToggleSelection: { store.toggleSourceSelection(entry.id) }
                             )
+                            .onLongPressGesture {
+                                store.beginSourceSelection(startingWith: entry.id)
+                            }
                             .padding(.horizontal)
                         }
                     }
@@ -311,6 +340,78 @@ struct ESignSourcesView: View {
         .background(RoundedRectangle(cornerRadius: 14)
             .fill(Color(uiColor: UIColor.secondarySystemBackground)))
         .padding(.horizontal)
+    }
+
+    // MARK: - Batch selection
+
+    /// Reference `SourceBatchActionBar`: selected count, select all, batch refresh /
+    /// export / delete and a way out of selection mode.
+    private var batchSelectionBar: some View {
+        let allSelected = !store.entries.isEmpty && store.selectedSourceIDs.count == store.entries.count
+        return HStack(spacing: 6) {
+            Button {
+                if allSelected {
+                    store.endSourceSelection()
+                } else {
+                    store.selectAllSources()
+                }
+            } label: {
+                Text((allSelected ? "lc.sources.deselect_all" : "lc.sources.select_all").loc)
+                    .font(.caption2)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+
+            Text("lc.sources.selected_count %@".localizeWithFormat("\(store.selectedSourceIDs.count)"))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+            Button {
+                Task { await store.refreshSources(ids: Array(store.selectedSourceIDs)) }
+            } label: {
+                batchIcon("arrow.clockwise", "lc.sources.refresh")
+            }
+            .buttonStyle(.plain)
+            .disabled(store.selectedSourceIDs.isEmpty || store.isRefreshingAll)
+
+            Button {
+                UIPasteboard.general.string = store.exportSourceText(ids: store.selectedSourceIDs)
+                store.notice = "lc.sources.exported_count %@"
+                    .localizeWithFormat("\(store.selectedSourceIDs.count)")
+            } label: {
+                batchIcon("square.and.arrow.up", "lc.sources.export")
+            }
+            .buttonStyle(.plain)
+            .disabled(store.selectedSourceIDs.isEmpty)
+
+            Button(role: .destructive) {
+                pendingBatchRemoval = store.selectedSourceIDs
+            } label: {
+                batchIcon("trash", "lc.common.remove")
+            }
+            .buttonStyle(.plain)
+            .disabled(store.selectedSourceIDs.isEmpty)
+
+            Button {
+                store.endSourceSelection()
+            } label: {
+                Text("lc.common.done".loc)
+                    .font(.caption2)
+                    .foregroundStyle(.tint)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private func batchIcon(_ symbol: String, _ label: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 15))
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel(label.loc)
     }
 
     // MARK: - Fixed action area

@@ -23,6 +23,10 @@ struct ESignSourceCardView: View {
     var onSelectApp: (ESignApp) -> Void
     var onToggleExpand: () -> Void
     var onLoadMore: () -> Void
+    /// Reference `SourceRow.isSelecting / isSelected / onToggleSelection`.
+    var isSelecting: Bool = false
+    var isSelected: Bool = false
+    var onToggleSelection: () -> Void = {}
 
     @State private var announcementExpanded = false
     @State private var showsAllNews = false
@@ -117,12 +121,19 @@ struct ESignSourceCardView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            Button(action: onToggleExpand) {
+            Button(action: isSelecting ? onToggleSelection : onToggleExpand) {
                 HStack(spacing: 10) {
-                    Image(systemName: entry.isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 12)
+                    if isSelecting {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.footnote)
+                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                            .frame(width: 12)
+                    } else {
+                        Image(systemName: entry.isExpanded ? "chevron.down" : "chevron.right")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 12)
+                    }
                     ESignRemoteIcon(url: entry.iconURL, fallbackName: entry.displayName, identity: entry.stored.url, size: 38, cornerRadius: 9)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.displayName)
@@ -139,6 +150,10 @@ struct ESignSourceCardView: View {
                 }
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(isSelecting
+                                ? (isSelected ? "lc.sources.selected_count %@".localizeWithFormat("1")
+                                              : entry.displayName)
+                                : entry.displayName)
 
             Spacer()
 

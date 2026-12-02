@@ -113,6 +113,10 @@ final class ESignSourcesStore: ObservableObject {
 
     @Published private(set) var entries: [Entry] = []
     @Published var isRefreshingAll = false
+    /// Reference `SourceListContentView.multiSelection` / `SourceBatchActionBar`:
+    /// selecting sources on the list itself, not only inside the manage sheet.
+    @Published var isSelectingSources = false
+    @Published var selectedSourceIDs: Set<String> = []
     /// Transient feedback for the sources screen (`sources.refreshed` etc.).
     @Published var notice: String?
     /// 0...1 progress of the running batch (reference: `catalog.batchOperation.progress`).
@@ -414,8 +418,7 @@ final class ESignSourcesStore: ObservableObject {
 
     /// Applies a user defined source order (reference: `SourceSortSheet` saves the
     /// dragged order through `onSave([SavedSource])`).
-    func applySourceOrder(_ orderedIDs: [String]) {
-        guard !orderedIDs.isEmpty else { return }
+    func applySourceOrder(_ orderedIDs: [String]) {        guard !orderedIDs.isEmpty else { return }
         var rank: [String: Int] = [:]
         for (index, id) in orderedIDs.enumerated() { rank[id] = index }
         entries.sort { lhs, rhs in
@@ -431,6 +434,32 @@ final class ESignSourcesStore: ObservableObject {
     func removeSources(ids: Set<String>) {
         guard !ids.isEmpty else { return }
         for id in ids { removeSource(id: id) }
+        selectedSourceIDs.subtract(ids)
+        if entries.isEmpty { endSourceSelection() }
+    }
+
+    // MARK: - Multi selection (reference `CatalogDrawingMultiSelection`)
+
+    func beginSourceSelection(startingWith id: String? = nil) {
+        isSelectingSources = true
+        if let id { selectedSourceIDs = [id] }
+    }
+
+    func endSourceSelection() {
+        isSelectingSources = false
+        selectedSourceIDs.removeAll()
+    }
+
+    func toggleSourceSelection(_ id: String) {
+        if selectedSourceIDs.contains(id) {
+            selectedSourceIDs.remove(id)
+        } else {
+            selectedSourceIDs.insert(id)
+        }
+    }
+
+    func selectAllSources() {
+        selectedSourceIDs = Set(entries.map { $0.id })
     }
 
     /// Newline separated source URLs, for export / sharing.
