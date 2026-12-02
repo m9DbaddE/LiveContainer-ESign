@@ -286,9 +286,20 @@ struct ESignSourceCardView: View {
     }
 
     /// Rough "is longer than four lines" check - a few newlines or a lot of text.
+    /// Estimates the rendered line count instead of comparing raw character counts:
+    /// each paragraph wraps at roughly `charactersPerLine` full width characters, and
+    /// every paragraph costs at least one line. The reference measures the two heights
+    /// with preference keys (`__fullTextHeight` / `__collapsedTextHeight`); this is the
+    /// same decision without a second layout pass per card.
     static func isLongAnnouncement(_ content: String, lineLimit: Int = 4) -> Bool {
-        if content.count > lineLimit * 30 { return true }
-        return content.filter { $0 == "\n" }.count >= lineLimit
+        let charactersPerLine = 22
+        var lines = 0
+        for paragraph in content.split(separator: "\n", omittingEmptySubsequences: false) {
+            let count = paragraph.count
+            lines += max(1, Int((Double(count) / Double(charactersPerLine)).rounded(.up)))
+            if lines > lineLimit { return true }
+        }
+        return false
     }
 
     // MARK: - News (structured `news` array)
