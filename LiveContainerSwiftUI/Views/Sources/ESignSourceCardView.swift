@@ -435,19 +435,19 @@ struct ESignSourceCardView: View {
         return source.hasPaidApps || source.hasLockedApps
     }
 
+    /// Reference `SourceSegmentedControl`: equal segments with a sliding indicator,
+    /// not a horizontal run of pills.
     private var categoryChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(ESignCategory.allCases) { category in
-                    ESignChip(title: category.titleKey.loc,
-                              symbol: category.symbolName,
-                              isSelected: entry.categorySelection == category) {
-                        store.setCategory(category, for: entry.id)
-                    }
-                }
-            }
-            .padding(.horizontal, 2)
-        }
+        let categories: [ESignCategory] = [.all]
+            + (entry.source?.categoriesInUse.filter { $0 != .all } ?? [])
+        return ESignSegmentedControl(
+            items: categories,
+            title: { $0.titleKey.loc },
+            selection: Binding(
+                get: { entry.categorySelection },
+                set: { store.setCategory($0, for: entry.id) }
+            )
+        )
     }
 
     private var priceChips: some View {
@@ -934,6 +934,46 @@ struct ESignAppRowView: View {
         if let developer = app.developer, !developer.isEmpty { parts.append(developer) }
         if app.isLocked { parts.append("lc.sources.locked".loc) }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// Reference `SourceSegmentedControl`: equal width segments with a sliding indicator.
+struct ESignSegmentedControl<Item: Hashable & Identifiable>: View {
+    let items: [Item]
+    let title: (Item) -> String
+    @Binding var selection: Item
+
+    @Namespace private var indicator
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(items) { item in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) { selection = item }
+                } label: {
+                    Text(title(item))
+                        .font(.caption2.weight(selection == item ? .semibold : .regular))
+                        .foregroundStyle(selection == item ? Color.primary : Color.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .background {
+                            if selection == item {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Color(uiColor: UIColor.secondarySystemBackground))
+                                    .matchedGeometryEffect(id: "segment", in: indicator)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == item ? [.isSelected] : [])
+            }
+        }
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color.primary.opacity(0.05)))
     }
 }
 
