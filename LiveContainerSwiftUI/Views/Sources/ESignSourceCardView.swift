@@ -157,6 +157,28 @@ struct ESignSourceCardView: View {
                             Label("lc.sources.unlock".loc, systemImage: "lock.open")
                         }
                     }
+                    Menu {
+                        ForEach(ESignSortMode.allCases) { mode in
+                            Button {
+                                store.setSortMode(mode, for: entry.id)
+                            } label: {
+                                if entry.sortMode == mode {
+                                    Label(mode.titleKey.loc, systemImage: "checkmark")
+                                } else {
+                                    Text(mode.titleKey.loc)
+                                }
+                            }
+                        }
+                        Divider()
+                        Button {
+                            store.setSortAscending(!entry.sortAscending, for: entry.id)
+                        } label: {
+                            Label("lc.sources.sort_ascending".loc,
+                                  systemImage: entry.sortAscending ? "arrow.up" : "arrow.down")
+                        }
+                    } label: {
+                        Label("lc.sources.sort".loc, systemImage: "arrow.up.arrow.down")
+                    }
                     Button(action: onEdit) {
                         Label("lc.sources.edit".loc, systemImage: "pencil")
                     }

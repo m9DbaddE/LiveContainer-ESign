@@ -53,6 +53,10 @@ final class ESignSourcesStore: ObservableObject {
         var lastUpdated: Date?
         var categorySelection: ESignCategory = .all
         var priceSelection: ESignPriceFilter = .all
+        /// Per-source sorting (reference: `SourceAppsSheet.__sortBy/__sortAscending`).
+        /// The aggregate screen keeps its own global `sortMode`.
+        var sortMode: ESignSortMode = .date
+        var sortAscending: Bool = true
         var isExpanded: Bool = false
         var unlockRecord: ESignUnlockRecord?
         var unlockState: ESignUnlockState = .idle
@@ -348,6 +352,21 @@ final class ESignSourcesStore: ObservableObject {
     func setPriceFilter(_ filter: ESignPriceFilter, for id: String) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         entries[index].priceSelection = filter
+        entries[index].visibleCount = Self.initialPageSize
+        invalidateSortedCaches()
+    }
+
+    /// Per-source sorting. The aggregate screen keeps `sortMode`.
+    func setSortMode(_ mode: ESignSortMode, for id: String) {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        entries[index].sortMode = mode
+        entries[index].visibleCount = Self.initialPageSize
+        invalidateSortedCaches()
+    }
+
+    func setSortAscending(_ ascending: Bool, for id: String) {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        entries[index].sortAscending = ascending
         entries[index].visibleCount = Self.initialPageSize
         invalidateSortedCaches()
     }
@@ -659,9 +678,9 @@ final class ESignSourcesStore: ObservableObject {
     /// Sorting/filtering 20k+ entries is O(n log n); cache it per entry so
     /// scrolling only extends the visible window.
     func sortedApps(for entry: Entry) -> [ESignApp] {
-        let key = "\(entry.categorySelection.rawValue)|\(entry.priceSelection.rawValue)|\(searchQuery)|\(sortMode.rawValue)|\(sortAscending)|\(entry.source?.apps.count ?? 0)"
+        let key = "\(entry.categorySelection.rawValue)|\(entry.priceSelection.rawValue)|\(searchQuery)|\(entry.sortMode.rawValue)|\(entry.sortAscending)|\(entry.source?.apps.count ?? 0)"
         if let cached = sortedCache[entry.id], cached.key == key { return cached.apps }
-        let sorted = sortMode.sort(filteredApps(for: entry), ascending: sortAscending)
+        let sorted = entry.sortMode.sort(filteredApps(for: entry), ascending: entry.sortAscending)
         sortedCache[entry.id] = (key, sorted)
         return sorted
     }
