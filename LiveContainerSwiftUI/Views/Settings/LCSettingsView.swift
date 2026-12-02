@@ -60,7 +60,7 @@ struct LCSettingsView: View {
     
     @State var store : Store = .Unknown
     
-    @AppStorage("LCLoadTweaksToSelf") var injectToLCItelf = true
+    @AppStorage("LCLoadTweaksToSelf") var injectToLCItelf = false
     @AppStorage("LCIgnoreJITOnLaunch") var ignoreJITOnLaunch = false
     @AppStorage("LCSelected32BitEmulator", store: LCUtils.appGroupUserDefault) var selected32BitEmulator : String = ""
     @AppStorage("LCKeepSelectedWhenQuit") var keepSelectedWhenQuit = false

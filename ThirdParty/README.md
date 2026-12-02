@@ -40,15 +40,12 @@ git clone --depth 1 --branch lcss-original https://github.com/dompling/LC-SS-wid
 
 ## 运行时如何生效
 
-编译产物随包放在 `LiveContainer.app/HostTweaks/`，`LiveContainer/LCBootstrap.m` 在
-`main()` 之前执行：
+编译产物随包放在 `LiveContainer.app/HostTweaks/`。`LiveContainer/LCBootstrap.m` 启动后只做复制：
 
 1. 把两个 dylib 复制进全局 tweak 目录（独立包 `Documents/Tweaks`，共享包
-   `AppGroup/LiveContainer/Tweaks`），仅在大小不一致时覆盖；
-2. 调用 `LCUtils -signFilesWithZSignWithURLs:completionHandler:` 用当前证书重签这两个副本
-   —— 散装 dylib 只有 ad-hoc 签名时，真机 dlopen 会报 `code signature invalid (errno=1)`；
-3. `LCLoadTweaksToSelf` 默认开启，`LC_GLOBAL_TWEAKS_FOLDER` 指向该目录后
-   `dlopen Frameworks/TweakLoader.dylib`，由 TweakLoader 先加载 CydiaSubstrate 再加载它们；
-4. 停用内置插件：UserDefaults `LCBundledPluginsDisabled = YES`。
+   `AppGroup/LiveContainer/Tweaks`），大小一致时跳过，不覆盖用户已签名的副本；
+2. **不自动签名、不自动启动 TweakLoader**；插件只是出现在 Tweaks 页，
+   用户在那里签名后才由 TweakLoader 按上游规则加载；
+3. 停用复制：UserDefaults `LCBundledPluginsDisabled = YES`。
 
-日志：`[LC] Installed bundled plugin <path>`、`[LC] Bundled plugin signing succeeded|failed`。
+日志：`[LC] Copied bundled plugin <path> (not loaded)`。

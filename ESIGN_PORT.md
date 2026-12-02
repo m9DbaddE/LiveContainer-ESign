@@ -39,26 +39,18 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
 | LCGridLayout | [Kan9e/LCGridLayout](https://github.com/Kan9e/LCGridLayout) | v24（`433bc9d`） | 把「我的应用」列表换成桌面式图标网格：4/5 列、名称显隐、拖动排序、长按菜单、底部长按计数、自定义背景、顶部「恢复原生」 |
 | LCFloatingMenu | [dompling/LC-SS-widget-export](https://github.com/dompling/LC-SS-widget-export)（`lcss-original`） | 1.0.48（`db53c8a`） | 侧边悬浮玻璃抽屉：返回 LiveContainer、重启、切换 Guest、内置设置与诊断日志 |
 
-注入方式（源码级，非改包；按用户要求恢复「全局 tweak 目录」方案）：
+注入方式（源码级；**只复制、不加载**）：
 
 1. 两个 dylib 由 `ThirdParty/build-plugins.sh` 用上游自带脚本编译（LCGridLayout 用 `scripts/build.sh`；
    LCFloatingMenu 用 `LCOrbit/Build/build.sh`，失败时回退到等价的直编命令）。插件源码保持上游
    最新开发版原样，未打任何补丁。产物随包放在 `LiveContainer.app/HostTweaks/`。
-2. **安装 + 重签**：`LCBootstrap` 在 `main()` 之前把两个 dylib 复制进全局 tweak 目录
-   （独立包 `Documents/Tweaks`，共享包 `AppGroup/LiveContainer/Tweaks`），随后调用
-   LiveContainer 自带的签名接口 `LCUtils -signFilesWithZSignWithURLs:completionHandler:`
-   （ZSign + 设置里保存的证书）**用当前证书重签这两个副本**，并同步等待完成。
-   散装 dylib 若只带 ad-hoc 签名，真机 dlopen 会直接报
-   `code signature invalid (errno=1)`（已由真机日志确认），这一步就是为它准备的。
-3. **加载**：`LCLoadTweaksToSelf` 在未显式设置时默认开启，`LCBootstrap` 把
-   `LC_GLOBAL_TWEAKS_FOLDER` 指向该目录后 `dlopen Frameworks/TweakLoader.dylib`，
-   由官方 TweakLoader 先加载 CydiaSubstrate、再加载目录内 tweak 到宿主进程。
-4. **副作用（已知并接受）**：全局 tweak 目录按 LiveContainer 的定义会被注入每个 Guest。
-   `LCGridLayout` 自带宿主判定，在 Guest 里会自行退出；`LCFloatingMenu` 本身就是宿主/Guest
-   双用插件。若不想影响 Guest，可把这两个文件移到某个 app-specific tweak 文件夹，
-   或写入 UserDefaults `LCBundledPluginsDisabled = YES` 停用内置插件。
-5. 插件在 LC 的 Tweaks 页可见，可随时重新签名、停用或删除；`LCBootstrap` 只在包内副本
-   与目录副本大小不一致时才重新复制，避免覆盖用户已签名的版本。
+2. `LCBootstrap` 启动后（主队列）只做一件事：把这两个 dylib **复制**到全局 tweak 目录
+   （独立包 `Documents/Tweaks`，共享包 `AppGroup/LiveContainer/Tweaks`），大小一致时跳过，
+   不覆盖用户已签名的版本。日志：`[LC] Copied bundled plugin <path> (not loaded)`。
+3. **不自动签名、不自动 dlopen TweakLoader**：插件只是出现在 LC 的 Tweaks 页，是否加载完全由
+   用户决定 —— 在 Tweaks 页用当前证书签名后，或打开上游的 `LCLoadTweaksToSelf` 开关
+   （默认关闭，恢复上游行为）后，TweakLoader 才会把它们注入宿主/对应 Guest。
+4. 停用复制：UserDefaults `LCBundledPluginsDisabled = YES`。
 
 ### 1.5.1 验证记录
 
@@ -79,9 +71,9 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
   `group.com.rileytestut.AltStore`）、`keychain-access-groups`（128 个 `…com.kdt.livecontainer.shared[.N]`）、
   `application-identifier`、`team-identifier`、`get-task-allow`、healthkit 与 increased-memory-limit；
   `LaunchAppExtension` / `ShareExtension` 含同样的两个 App Group
-- 插件源位于 `LiveContainer.app/HostTweaks/`，运行时复制进全局 tweak 目录并由
-  `LCUtils -signFilesWithZSignWithURLs:` 重签；`LiveContainerShared` 里含
-  `[LC] Installed bundled plugin %@`、`[LC] Bundled plugin signing %@%@` 日志串
+- 插件源位于 `LiveContainer.app/HostTweaks/`，运行时仅复制进全局 tweak 目录；
+  `LiveContainerShared` 里是 `[LC] Copied bundled plugin %@ (not loaded)`，不含自动签名 /
+  自动加载 TweakLoader 的代码路径
 - 包体 5,807,106 字节；SHA-256 以 Release 里的 `LiveContainer-ESign.ipa.sha256` 为准
   （当前构建 `630422f9…9332`，每次重新构建的签名时间戳会让哈希变化，内容一致）
 
