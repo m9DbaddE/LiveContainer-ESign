@@ -254,6 +254,12 @@ struct ESignFilterSheet: View {
                             Text(filter.titleKey.loc).tag(filter)
                         }
                     }
+                    Picker("lc.sources.sort".loc, selection: $store.sortMode) {
+                        ForEach(ESignSortMode.allCases) { mode in
+                            Text(mode.titleKey.loc).tag(mode)
+                        }
+                    }
+                    Toggle("lc.sources.sort_ascending".loc, isOn: $store.sortAscending)
                 } header: {
                     Text("lc.sources.browse_all_apps".loc)
                 } footer: {
@@ -279,44 +285,66 @@ struct ESignFilterSheet: View {
     }
 }
 
-// MARK: - Sort
+// MARK: - Source order (reference: SourceSortSheet)
 
-struct ESignSortSheet: View {
+/// Drag the configured sources into a custom order and commit it on save. This is
+/// the "排序" sheet in the reference; per-source app sorting lives in
+/// `ESignFilterSheet` (`SourceAppsFilterSheet` in the reference).
+struct ESignSourceOrderSheet: View {
     @ObservedObject var store: ESignSourcesStore
     @Binding var isPresented: Bool
+
+    @State private var orderedIDs: [String] = []
+    @State private var didLoad = false
 
     var body: some View {
         NavigationView {
             List {
                 Section {
-                    ForEach(ESignSortMode.allCases) { mode in
-                        Button {
-                            store.sortMode = mode
-                        } label: {
-                            HStack {
-                                Text(mode.titleKey.loc)
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                if store.sortMode == mode {
-                                    Image(systemName: "checkmark").foregroundStyle(.tint)
-                                }
-                            }
+                    ForEach(orderedIDs, id: \.self) { id in
+                        HStack(spacing: 10) {
+                            Image(systemName: "line.3.horizontal")
+                                .foregroundStyle(.secondary)
+                            Text(name(for: id))
+                                .lineLimit(1)
                         }
                     }
-                    Toggle("lc.sources.sort_ascending".loc, isOn: $store.sortAscending)
+                    .onMove { indices, newOffset in
+                        orderedIDs.move(fromOffsets: indices, toOffset: newOffset)
+                    }
                 } header: {
                     Text("lc.sources.sort".loc)
+                } footer: {
+                    Text("lc.sources.sort_hint".loc)
+                        .font(.caption2)
                 }
             }
             .listStyle(.insetGrouped)
+            .environment(\.editMode, .constant(.active))
             .navigationTitle("lc.sources.sort".loc)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("lc.common.done".loc) { isPresented = false }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("lc.common.cancel".loc) { isPresented = false }
                 }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("lc.common.save".loc) {
+                        store.applySourceOrder(orderedIDs)
+                        isPresented = false
+                    }
+                }
+            }
+            .onAppear {
+                guard !didLoad else { return }
+                orderedIDs = store.entries.map { $0.id }
+                didLoad = true
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    private func name(for id: String) -> String {
+        store.entries.first { $0.id == id }?.displayName ?? id
     }
 }
 
@@ -327,31 +355,24 @@ struct ESignManageSourcesSheet: View {
     @Binding var isPresented: Bool
 
     @State private var selection: Set<String> = []
+    @State private var pendingBatchDelete = false
+    @State private var notice: String?
+
+    private var allSelected: Bool {
+        !store.entries.isEmpty && selection.count == store.entries.count
+    }
 
     var body: some View {
         NavigationView {
             List {
                 Section {
                     ForEach(store.entries) { entry in
-                        HStack(spacing: 10) {
-                            ESignRemoteIcon(url: entry.iconURL, size: 32, cornerRadius: 8)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.displayName)
-                                    .font(.subheadline).bold()
-                                    .lineLimit(1)
-                                Text(entry.stored.url)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Text("\(entry.appCount)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                        Button {
+                            toggle(entry.id)
+                        } label: {
+                            row(entry)
                         }
-                    }
-                    .onMove { indices, newOffset in
-                        store.moveSource(from: indices, to: newOffset)
+                        .buttonStyle(.plain)
                     }
                     .onDelete { indices in
                         let ids = indices.compactMap { index -> String? in
@@ -360,6 +381,7 @@ struct ESignManageSourcesSheet: View {
                         }
                         for id in ids {
                             store.removeSource(id: id)
+                            selection.remove(id)
                         }
                     }
                 } header: {
@@ -370,22 +392,130 @@ struct ESignManageSourcesSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .environment(\.editMode, .constant(.active))
+            .safeAreaInset(edge: .bottom) { batchActionBar }
             .navigationTitle("lc.sources.manage".loc)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("lc.common.close".loc) { isPresented = false }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        UIPasteboard.general.string = store.entries.map { $0.stored.url }.joined(separator: "\n")
-                    } label: {
-                        Label("lc.sources.export".loc, systemImage: "square.and.arrow.up")
-                    }
-                }
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .alert("lc.sources.delete_confirm".loc, isPresented: $pendingBatchDelete) {
+            Button("lc.common.remove".loc, role: .destructive) {
+                store.removeSources(ids: selection)
+                selection.removeAll()
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {}
+        } message: {
+            Text("lc.sources.selected_count %@".localizeWithFormat("\(selection.count)"))
+        }
+        .alert("lc.sources.export".loc, isPresented: Binding(
+            get: { notice != nil },
+            set: { if !$0 { notice = nil } })
+        ) {
+            Button("lc.common.ok".loc, role: .cancel) { notice = nil }
+        } message: {
+            Text(notice ?? "")
+        }
+    }
+
+    private func row(_ entry: ESignSourcesStore.Entry) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: selection.contains(entry.id) ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(selection.contains(entry.id) ? Color.accentColor : Color.secondary)
+            ESignRemoteIcon(url: entry.iconURL, size: 32, cornerRadius: 8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.displayName)
+                    .font(.subheadline).bold()
+                    .lineLimit(1)
+                Text(entry.stored.url)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Text("\(entry.appCount)")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// Reference `SourceBatchActionBar`: select all + refresh / export / delete the
+    /// selected sources, with a live selected count.
+    private var batchActionBar: some View {
+        HStack(spacing: 4) {
+            Button {
+                if allSelected {
+                    selection.removeAll()
+                } else {
+                    selection = Set(store.entries.map { $0.id })
+                }
+            } label: {
+                Text(allSelected ? "lc.sources.deselect_all".loc : "lc.sources.select_all".loc)
+                    .font(.caption2)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            .disabled(store.entries.isEmpty)
+
+            Divider().frame(height: 18)
+
+            Button {
+                let ids = Array(selection)
+                Task { await store.refreshSources(ids: ids) }
+            } label: {
+                batchItem("arrow.clockwise", "lc.sources.refresh".loc)
+            }
+            .buttonStyle(.plain)
+            .disabled(selection.isEmpty || store.isRefreshingAll)
+
+            Button {
+                UIPasteboard.general.string = store.exportSourceText(ids: selection.isEmpty ? nil : selection)
+                let count = selection.isEmpty ? store.entries.count : selection.count
+                notice = "lc.sources.exported_count %@".localizeWithFormat("\(count)")
+            } label: {
+                batchItem("square.and.arrow.up", "lc.sources.export".loc)
+            }
+            .buttonStyle(.plain)
+            .disabled(store.entries.isEmpty)
+
+            Button(role: .destructive) {
+                pendingBatchDelete = true
+            } label: {
+                batchItem("trash", "lc.common.remove".loc)
+            }
+            .buttonStyle(.plain)
+            .disabled(selection.isEmpty)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.bar)
+        .overlay(alignment: .top) {
+            VStack(spacing: 0) {
+                Divider()
+                if !selection.isEmpty {
+                    Text("lc.sources.selected_count %@".localizeWithFormat("\(selection.count)"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 4)
+                }
+            }
+        }
+    }
+
+    private func batchItem(_ symbol: String, _ title: String) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: symbol).font(.system(size: 15))
+            Text(title).font(.caption2).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func toggle(_ id: String) {
+        if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
     }
 }
 

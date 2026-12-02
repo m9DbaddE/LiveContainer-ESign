@@ -450,7 +450,7 @@ struct ESignSourceCardView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 ForEach(items.prefix(visibleCount)) { app in
-                    ESignAppRowView(app: app, onInstall: { onInstall(app) })
+                    ESignAppRowView(app: app, onInstall: { onInstall(app) }, onDetail: { onSelectApp(app) })
                         .onTapGesture { onSelectApp(app) }
                 }
                 Text("lc.sources.showing_count %@ %@".localizeWithFormat("\(visibleCount)", "\(items.count)"))
@@ -599,6 +599,7 @@ struct ESignRemoteIcon: View {
 struct ESignAppRowView: View {
     let app: ESignApp
     var onInstall: () -> Void
+    var onDetail: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -610,6 +611,9 @@ struct ESignAppRowView: View {
                         .font(.system(size: 16)).bold()
                         .lineLimit(1)
                     if app.isLocked {
+                        Image(systemName: "lock.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.orange)
                         ESignBadge(text: "lc.sources.locked".loc, color: .orange)
                     }
                     if app.isPaid {
@@ -626,6 +630,11 @@ struct ESignAppRowView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                    }
+                    if let date = app.updateDate {
+                        Text(Self.dateFormatter.string(from: date))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
                     }
                     if let size = app.sizeText {
                         Text(size)
@@ -652,6 +661,33 @@ struct ESignAppRowView: View {
         .background(RoundedRectangle(cornerRadius: 16)
             .fill(Color(uiColor: UIColor.secondarySystemBackground)))
         .contentShape(RoundedRectangle(cornerRadius: 16))
+        .contextMenu {
+            Button {
+                onDetail()
+            } label: {
+                Label("lc.sources.app_detail".loc, systemImage: "info.circle")
+            }
+            if let url = app.downloadURL {
+                Button {
+                    UIPasteboard.general.string = url.absoluteString
+                } label: {
+                    Label("lc.sources.download_url".loc, systemImage: "doc.on.doc")
+                }
+            }
+            if !app.bundleIdentifier.isEmpty {
+                Button {
+                    UIPasteboard.general.string = app.bundleIdentifier
+                } label: {
+                    Label("lc.sources.bundle_id".loc, systemImage: "doc.on.doc")
+                }
+            }
+        }
+    }
+
+    static var dateFormatter: DateFormatter {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
     }
 
     private var metadataText: String {

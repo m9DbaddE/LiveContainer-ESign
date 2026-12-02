@@ -37,6 +37,7 @@ struct ESignSourcesView: View {
                 .toolbar { toolbar }
                 .searchable(text: $store.searchQuery, placement: .navigationBarDrawer(displayMode: .always),
                             prompt: Text("lc.sources.search_all_apps".loc))
+                .safeAreaInset(edge: .bottom) { fixedActionArea }
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .sheet(isPresented: $showingAddSheet) {
@@ -59,7 +60,7 @@ struct ESignSourcesView: View {
             ESignFilterSheet(store: store, isPresented: $showingFilterSheet)
         }
         .sheet(isPresented: $showingSortSheet) {
-            ESignSortSheet(store: store, isPresented: $showingSortSheet)
+            ESignSourceOrderSheet(store: store, isPresented: $showingSortSheet)
         }
         .sheet(isPresented: $showingManage) {
             ESignManageSourcesSheet(store: store, isPresented: $showingManage)
@@ -230,10 +231,12 @@ struct ESignSourcesView: View {
         .padding(.horizontal)
     }
 
+    /// Batch refresh progress with a cancel action, mirroring the reference
+    /// `SourceRefreshProgressCard` (`catalog.batchOperation.progress` / `.cancel`).
     private var refreshProgressCard: some View {
         let total = max(store.entries.count, 1)
-        let done = store.entries.filter { !$0.isLoading }.count
-        let fraction = Double(done) / Double(total)
+        let fraction = min(max(store.refreshAllProgress, 0), 1)
+        let done = Int((fraction * Double(total)).rounded())
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.mini)
@@ -243,13 +246,64 @@ struct ESignSourcesView: View {
                 Text("\(done)/\(total)")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                Button {
+                    store.cancelRefreshAll()
+                } label: {
+                    Text("lc.common.cancel".loc).font(.caption2)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
             }
-            ProgressView(value: min(max(fraction, 0), 1))
+            ProgressView(value: fraction)
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 14)
             .fill(Color(uiColor: UIColor.secondarySystemBackground)))
         .padding(.horizontal)
+    }
+
+    // MARK: - Fixed action area
+
+    /// Bottom bar of the reference `SourceFixedActionArea`: browse all source apps,
+    /// refresh every source, reorder the sources. Each action carries its hint.
+    private var fixedActionArea: some View {
+        HStack(spacing: 8) {
+            fixedAction("lc.sources.browse_all_apps", "square.grid.2x2.fill",
+                        hint: "lc.sources.browse_all_apps_hint",
+                        enabled: !store.entries.isEmpty) {
+                showingBrowseAll = true
+            }
+            fixedAction("lc.sources.refresh_all", "arrow.clockwise.circle",
+                        hint: "lc.sources.refresh_all_hint",
+                        enabled: !store.entries.isEmpty && !store.isRefreshingAll) {
+                Task { await store.refreshAllSources() }
+            }
+            fixedAction("lc.sources.sort", "arrow.up.arrow.down.circle",
+                        hint: "lc.sources.sort_hint",
+                        enabled: store.entries.count > 1) {
+                showingSortSheet = true
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private func fixedAction(_ titleKey: String, _ symbol: String, hint: String,
+                             enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: symbol).font(.system(size: 16))
+                Text(titleKey.loc).font(.caption2).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .foregroundStyle(enabled ? Color.accentColor : Color.secondary.opacity(0.55))
+        .accessibilityHint(hint.loc)
     }
 
     // MARK: - Toolbar

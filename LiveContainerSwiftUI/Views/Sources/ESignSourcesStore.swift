@@ -109,6 +109,9 @@ final class ESignSourcesStore: ObservableObject {
 
     @Published private(set) var entries: [Entry] = []
     @Published var isRefreshingAll = false
+    /// 0...1 progress of the running batch (reference: `catalog.batchOperation.progress`).
+    @Published var refreshAllProgress: Double = 0
+    private var refreshAllCancelled = false
     /// Number of sources that failed during the last "refresh all" pass.
     @Published var lastRefreshFailureCount = 0
     @Published var searchQuery = "" {
@@ -382,15 +385,59 @@ final class ESignSourcesStore: ObservableObject {
 
     // MARK: - Refresh
 
+    /// Applies a user defined source order (reference: `SourceSortSheet` saves the
+    /// dragged order through `onSave([SavedSource])`).
+    func applySourceOrder(_ orderedIDs: [String]) {
+        guard !orderedIDs.isEmpty else { return }
+        var rank: [String: Int] = [:]
+        for (index, id) in orderedIDs.enumerated() { rank[id] = index }
+        entries.sort { lhs, rhs in
+            let l = rank[lhs.id] ?? Int.max
+            let r = rank[rhs.id] ?? Int.max
+            if l == r { return lhs.displayName < rhs.displayName }
+            return l < r
+        }
+        resortOrder()
+        persist()
+    }
+
+    func removeSources(ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        for id in ids { removeSource(id: id) }
+    }
+
+    /// Newline separated source URLs, for export / sharing.
+    func exportSourceText(ids: Set<String>? = nil) -> String {
+        entries
+            .filter { ids == nil || ids!.contains($0.id) }
+            .map { $0.stored.url }
+            .joined(separator: "\n")
+    }
+
+    func cancelRefreshAll() {
+        refreshAllCancelled = true
+    }
+
     func refreshAllSources() async {
-        guard !entries.isEmpty else { return }
+        await refreshSources(ids: entries.map { $0.id })
+    }
+
+    /// Refreshes the given sources sequentially, publishing progress so the
+    /// progress card can show and cancel the batch.
+    func refreshSources(ids: [String]) async {
+        guard !ids.isEmpty else { return }
         isRefreshingAll = true
+        refreshAllCancelled = false
+        refreshAllProgress = 0
         lastRefreshFailureCount = 0
-        for id in entries.map({ $0.id }) {
+        for (index, id) in ids.enumerated() {
+            if refreshAllCancelled { break }
             await refreshSource(id: id)
+            refreshAllProgress = Double(index + 1) / Double(ids.count)
         }
         lastRefreshFailureCount = entries.filter { $0.error != nil }.count
         isRefreshingAll = false
+        refreshAllProgress = 0
     }
 
     func refreshSource(id: String) async {
