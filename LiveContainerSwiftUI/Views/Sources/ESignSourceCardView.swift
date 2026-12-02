@@ -193,10 +193,14 @@ struct ESignSourceCardView: View {
                 .accessibilityLabel("lc.sources.unlock".loc)
             }
 
+            // The overflow menu (refresh / unlock / sort / edit / export / delete) must
+            // stay reachable while the catalog is loading: a 20k entry source spends a
+            // long time in this state, and swapping the menu for a spinner left the
+            // user with no way to sort or refresh.
             if entry.isLoading {
-                ProgressView()
-            } else {
-                Menu {
+                ProgressView().controlSize(.small)
+            }
+            Menu {
                     Button(action: onRefresh) {
                         Label("lc.sources.refresh".loc, systemImage: "arrow.clockwise")
                     }
@@ -250,7 +254,6 @@ struct ESignSourceCardView: View {
                         .imageScale(.large)
                         .foregroundStyle(.secondary)
                 }
-            }
         }
     }
 
@@ -530,31 +533,63 @@ struct ESignSourceCardView: View {
         let visibleCount = min(entry.visibleCount, items.count)
         return LazyVStack(spacing: 10) {
             // Reference `SourceAppsSheet` is a page with its own search; the inline
-            // card keeps that affordance at the top of the list.
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                TextField("lc.sources.search_sources".loc, text: $appSearchText)
-                    .font(.caption)
-                    .textFieldStyle(.plain)
-                    .autocapitalization(.none)
-                    .disableAutocorrection(true)
-                if !appSearchText.isEmpty {
-                    Button {
-                        appSearchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+            // card keeps that affordance at the top of the list. Sorting sits next to
+            // it so it is reachable without opening the overflow menu.
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    TextField("lc.sources.search_sources".loc, text: $appSearchText)
+                        .font(.caption)
+                        .textFieldStyle(.plain)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                    if !appSearchText.isEmpty {
+                        Button {
+                            appSearchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 10)
+                    .fill(Color(uiColor: UIColor.secondarySystemBackground)))
+
+                Menu {
+                    ForEach(ESignSortMode.allCases) { mode in
+                        Button {
+                            store.setSortMode(mode, for: entry.id)
+                        } label: {
+                            if entry.sortMode == mode {
+                                Label(mode.titleKey.loc, systemImage: "checkmark")
+                            } else {
+                                Text(mode.titleKey.loc)
+                            }
+                        }
+                    }
+                    Divider()
+                    Button {
+                        store.setSortAscending(!entry.sortAscending, for: entry.id)
+                    } label: {
+                        Label("lc.sources.sort_ascending".loc,
+                              systemImage: entry.sortAscending ? "arrow.up" : "arrow.down")
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 36, height: 31)
+                        .background(RoundedRectangle(cornerRadius: 10)
+                            .fill(Color(uiColor: UIColor.secondarySystemBackground)))
+                }
+                .accessibilityLabel("lc.sources.sort".loc)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 10)
-                .fill(Color(uiColor: UIColor.secondarySystemBackground)))
             if items.isEmpty {
                 Text(entry.categorySelection == .all && entry.priceSelection == .all
                      ? "lc.sources.no_apps".loc

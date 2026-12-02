@@ -437,7 +437,7 @@ struct ESignSourcesView: View {
             }
             fixedAction("lc.sources.sort", "arrow.up.arrow.down.circle",
                         hint: "lc.sources.sort_hint",
-                        enabled: store.entries.count > 1) {
+                        enabled: !store.entries.isEmpty) {
                 showingSortSheet = true
             }
         }
