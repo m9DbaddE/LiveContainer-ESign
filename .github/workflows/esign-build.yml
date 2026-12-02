@@ -1,8 +1,7 @@
 name: Build LiveContainer + ESign Sources
 
 on:
-  push:
-    branches: [ "**" ]
+  # Builds are started manually (Actions -> Run workflow) or via the API.
   workflow_dispatch:
 
 concurrency:
