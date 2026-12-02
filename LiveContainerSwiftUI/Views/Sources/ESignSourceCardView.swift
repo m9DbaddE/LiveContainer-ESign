@@ -51,9 +51,6 @@ struct ESignSourceCardView: View {
             if isBrowsable, showsPriceFilter {
                 priceChips
             }
-            if entry.isLocked || entry.needsUnlock {
-                lockBanner
-            }
             if let progress = entry.refreshProgress {
                 refreshProgress(progress)
             }
@@ -144,6 +141,18 @@ struct ESignSourceCardView: View {
             .buttonStyle(.plain)
 
             Spacer()
+
+            // Reference `SourceRow` expresses the locked state as a trailing action
+            // with `lock.circle.fill` instead of a full width banner.
+            if entry.isLocked || entry.needsUnlock {
+                Button(action: onUnlock) {
+                    Image(systemName: "lock.circle.fill")
+                        .imageScale(.large)
+                        .foregroundStyle(.orange)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("lc.sources.unlock".loc)
+            }
 
             if entry.isLoading {
                 ProgressView()
@@ -422,28 +431,8 @@ struct ESignSourceCardView: View {
 
     // MARK: - Lock banner
 
-    private var lockBanner: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "lock.fill")
-                .foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("lc.sources.locked".loc)
-                    .font(.subheadline).bold()
-                Text("lc.sources.locked_hint".loc)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(action: onUnlock) {
-                Text("lc.sources.unlock".loc)
-                    .font(.footnote).bold()
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-        }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.10)))
-    }
+    /// The source level lock state is a trailing action in the header now
+    /// (reference `SourceRow` + `lock.circle.fill`); no banner is rendered.
 
     // MARK: - Progress / errors
 
