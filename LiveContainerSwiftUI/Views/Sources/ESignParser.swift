@@ -105,19 +105,20 @@ enum ESignParser {
             return try buildSource(from: object, sourceURL: sourceURL)
         }
         // Maybe the whole body is an encrypted QNQ blob.
-        if let object = ESignQNQCrypto.decodeEncryptedData(data) {
+        switch ESignQNQCrypto.decodeDetailed(data) {
+        case .success(let object):
             var source = try buildSource(from: object, sourceURL: sourceURL)
             source.format = .qnq
             return source
-        }
-        // Diagnosis breadcrumb, same shape as the reference log line: without it a
-        // failing encrypted source is indistinguishable from a broken JSON body.
-        if let text = String(data: data.prefix(256), encoding: .utf8) {
-            let head = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if ESignQNQCrypto.looksLikeQNQURL(sourceURL)
-                || (!head.isEmpty && !head.hasPrefix("{") && !head.hasPrefix("[")) {
-                print("[ESign] encrypted payload did not match known QNQ decoders for \(sourceURL.absoluteString)")
+        case .failure(let error):
+            if case .keyError = error {
+                print("[ESign] encrypted payload did not match known QNQ decoders for \(sourceURL.absoluteString) "
+                      + "(\(ESignQNQCrypto.decoders.count) decoders tried)")
             }
+        }
+        // Diagnosis breadcrumb for a source that advertises itself as QNQ flavoured.
+        if ESignQNQCrypto.looksLikeQNQURL(sourceURL) {
+            print("[ESign] QNQ source \(sourceURL.absoluteString) did not decode as a catalog")
         }
         throw ESignSourceError.parseFailed
     }

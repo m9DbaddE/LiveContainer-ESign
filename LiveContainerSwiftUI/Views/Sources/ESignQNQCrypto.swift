@@ -18,11 +18,14 @@ import Foundation
 import CommonCrypto
 #endif
 
-enum ESignQNQError: Error {
+enum ESignQNQError: Error, Equatable {
     case invalidBase64
     case invalidPayload
     case cryptoUnavailable
     case decryptionFailed
+    /// A cipher blob that none of the registered decoders could open
+    /// (reference: `QNQCryptoError.keyError`).
+    case keyError
 }
 
 enum ESignQNQCrypto {
@@ -157,20 +160,74 @@ enum ESignQNQCrypto {
 
     // MARK: - AES
 
-    static func decryptPayload(_ cipher: Data) -> Any? {
-        for key in candidateKeys {
-            for keyBytes in keyVariants(key) {
-                for iv in candidateIVs {
-                    for mode in [CCOperationMode.cbc, .ecb] {
-                        if let plain = aesDecrypt(cipher, key: keyBytes, iv: iv, mode: mode),
-                           let object = jsonObject(from: plain) {
-                            return object
-                        }
+    // MARK: - Decoder registry
+
+    /// One known QNQ recipe: a shared key plus the block mode it was used with.
+    struct Decoder: Sendable, Hashable {
+        let key: String
+        let mode: CCOperationMode
+
+        var label: String { "\(key)/\(mode == .cbc ? "cbc" : "ecb")" }
+    }
+
+    /// Outcome of trying every known recipe. The reference names the key that failed
+    /// (`encrypted key ... did not match known QNQ decoders`) instead of reporting a
+    /// bare "could not decrypt", so the registry keeps the identity around.
+    enum DecodeOutcome {
+        case decoded(Any, decoder: Decoder)
+        case keyNotFound
+    }
+
+    /// Registry of every recipe known so far. Supporting a new QNQ variant means
+    /// appending one entry instead of extending a nested search loop.
+    static let decoders: [Decoder] = candidateKeys.flatMap { key in
+        [Decoder(key: key, mode: .cbc), Decoder(key: key, mode: .ecb)]
+    }
+
+    static func decode(_ cipher: Data) -> DecodeOutcome {
+        for decoder in decoders {
+            for keyBytes in keyVariants(decoder.key) {
+                // ECB carries no IV; CBC tries every candidate.
+                for iv in (decoder.mode == .ecb ? [""] : candidateIVs) {
+                    if let plain = aesDecrypt(cipher, key: keyBytes, iv: iv, mode: decoder.mode),
+                       let object = jsonObject(from: plain) {
+                        return .decoded(object, decoder: decoder)
                     }
                 }
             }
         }
+        return .keyNotFound
+    }
+
+    static func decryptPayload(_ cipher: Data) -> Any? {
+        if case .decoded(let object, _) = decode(cipher) { return object }
         return nil
+    }
+
+    /// Detailed variant so callers can distinguish `invalidData` (not even a cipher
+    /// blob) from `keyError` (a cipher blob no known decoder could open).
+    static func decodeDetailed(_ data: Data) -> Result<Any, ESignQNQError> {
+        let cipher: Data
+        if let text = String(data: data, encoding: .utf8) {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix("{") || trimmed.hasPrefix("["),
+               let jsonData = trimmed.data(using: .utf8),
+               let object = try? JSONSerialization.jsonObject(with: jsonData) {
+                return .success(object)
+            }
+            if let inner = dataFromEncoded(trimmed), inner.count >= 16 {
+                cipher = inner
+            } else {
+                cipher = data
+            }
+        } else {
+            cipher = data
+        }
+        guard cipher.count >= 16 else { return .failure(.invalidData) }
+        switch decode(cipher) {
+        case .decoded(let object, _): return .success(object)
+        case .keyNotFound: return .failure(.keyError)
+        }
     }
 
     enum CCOperationMode {

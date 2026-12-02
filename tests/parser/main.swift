@@ -378,6 +378,31 @@ do {
     expectEqual(installerSource.format, ESignSourceFormat.externalInstaller, "external installer page detected")
 }
 
+// MARK: - QNQ decoder registry
+
+log("\n[14] QNQ decoder registry")
+do {
+    expectEqual(ESignQNQCrypto.decoders.count, ESignQNQCrypto.candidateKeys.count * 2,
+                "one decoder per key and block mode")
+    check(ESignQNQCrypto.decoders.contains { $0.mode == .cbc }, "cbc decoders registered")
+    check(ESignQNQCrypto.decoders.contains { $0.mode == .ecb }, "ecb decoders registered")
+
+    // Too short to be a cipher blob at all.
+    if case .failure(let error) = ESignQNQCrypto.decodeDetailed(Data("nope".utf8)) {
+        check(error == .invalidData, "short payload reports invalidData")
+    } else {
+        check(false, "short payload must not decode")
+    }
+
+    // A 32 byte blob nothing can open: every decoder is tried, then keyError.
+    let random = Data((0..<32).map { UInt8($0 % 251) })
+    if case .failure(let error) = ESignQNQCrypto.decodeDetailed(random) {
+        check(error == .keyError, "unknown cipher blob reports keyError")
+    } else {
+        check(false, "random blob must not decode")
+    }
+}
+
 // MARK: - Error paths
 
 
