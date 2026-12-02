@@ -755,33 +755,33 @@ struct ESignAppRowView: View {
                         ESignBadge(text: "lc.sources.lanzou".loc, color: .green)
                     }
                 }
-                Text(metadataText)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                // Reference `SourceAppFactRow{facts, sourceName}`: version / size /
+                // date / category are chips with an icon, not one run of text.
+                HStack(spacing: 5) {
+                    if !app.version.isEmpty {
+                        factChip("tag", app.displayVersion)
+                    }
+                    if let size = app.sizeText {
+                        factChip("internaldrive", size)
+                    }
+                    if let date = app.updateDate {
+                        factChip("clock", Self.dateFormatter.string(from: date))
+                    }
+                    if app.category != .all {
+                        factChip("square.grid.2x2", app.category.titleKey.loc)
+                    }
+                }
                 if let subtitle = app.subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                HStack(spacing: 8) {
-                    if let developer = app.developer, !developer.isEmpty {
-                        Text(developer)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    if let date = app.updateDate {
-                        Text(Self.dateFormatter.string(from: date))
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                    if let size = app.sizeText {
-                        Text(size)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
+                if let developer = app.developer, !developer.isEmpty {
+                    Text(developer)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             }
 
@@ -881,6 +881,17 @@ struct ESignAppRowView: View {
         .accessibilityLabel(label.loc)
     }
 
+    private func factChip(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol).font(.system(size: 8))
+            Text(text).font(.system(size: 10)).lineLimit(1)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(Capsule().fill(Color.primary.opacity(0.06)))
+    }
+
     /// Reference `SourceAppRow.primaryAccessibilityIdentifier` + the combined label
     /// built from the row facts.
     private var accessibilityText: String {
@@ -889,14 +900,6 @@ struct ESignAppRowView: View {
         if let developer = app.developer, !developer.isEmpty { parts.append(developer) }
         if app.isLocked { parts.append("lc.sources.locked".loc) }
         return parts.joined(separator: ", ")
-    }
-
-    private var metadataText: String {
-        var parts: [String] = []
-        if !app.version.isEmpty { parts.append(app.displayVersion) }
-        if !app.bundleIdentifier.isEmpty { parts.append(app.bundleIdentifier) }
-        if parts.isEmpty { parts.append(app.name) }
-        return parts.joined(separator: " •")
     }
 }
 
