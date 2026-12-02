@@ -171,8 +171,16 @@ enum ESignLoader {
         let plainData = try await fetch(url: url, option: option)
         let plainSource = try await parseOffMain(plainData, url)
         // A web catalog / external installer source never exposes apps: leave it
-        // to the UI instead of walking into the unlock flow.
+        // to the UI instead of walking into the unlock flow. Before giving up, give a
+        // JS rendered catalog one chance through a real web view (reference
+        // `SourceWebViewRetryFetcher`).
         if plainSource.format.isBrowsable == false {
+            if plainSource.format == .webCatalog,
+               let html = try? await ESignWebViewFetcher.shared.fetchHTML(from: url),
+               let reparsed = try? await parseOffMain(Data(html.utf8), url),
+               !reparsed.apps.isEmpty {
+                return ESignLoadResult(source: reparsed, data: Data(html.utf8), unlocked: false)
+            }
             return ESignLoadResult(source: plainSource, data: plainData, unlocked: false)
         }
         if isUnlocked(plainSource) {
