@@ -875,26 +875,10 @@ struct ESignAppRowView: View {
         case .failed:
             rowIconButton("arrow.clockwise", label: "lc.sources.refresh") { onInstall() }
         default:
-            switch app.actionKind {
-            case .web, .testFlight:
-                // Reference `actionKind == .web`: the row opens the page instead of
-                // pretending it can download the payload.
-                if let url = app.downloadURL {
-                    Link(destination: url) {
-                        Text("lc.sources.open".loc)
-                            .font(.footnote.bold())
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background(Capsule().fill(Color.accentColor))
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    fallbackInstallButton
-                }
-            default:
-                fallbackInstallButton
-            }
+            // Every row downloads through the in-app queue regardless of the resolved
+            // action kind: .ipa/.plist go straight in, and a page URL is still what
+            // the user asked for.
+            fallbackInstallButton
         }
     }
 

@@ -504,10 +504,8 @@ final class ESignSourcesStore: ObservableObject {
         lastRefreshFailureCount = entries.filter { $0.error != nil }.count
         isRefreshingAll = false
         refreshAllProgress = 0
-        if !refreshAllCancelled {
-            notice = lastRefreshFailureCount > 0
-                ? "lc.sources.refresh_all_partial".loc
-                : "lc.sources.refresh_all_done".loc
+        if !refreshAllCancelled, lastRefreshFailureCount > 0 {
+            notice = "lc.sources.refresh_all_partial".loc
         }
     }
 
@@ -539,11 +537,9 @@ final class ESignSourcesStore: ObservableObject {
                                  for: entries[current].stored.url)
             }
             storeCache(result.data, for: url, appCount: result.source.apps.count)
-            if !isRefreshingAll {
-                // A single source refresh announces itself; the batch has its own
-                // "all refreshed" notice.
-                notice = "lc.sources.refreshed".loc
-            }
+            // A successful refresh stays silent; failures surface through the card
+            // error and the partial failure banner.
+            _ = isRefreshingAll
         } catch {
             guard let current = entries.firstIndex(where: { $0.id == id }) else { return }
             entries[current].isLoading = false
