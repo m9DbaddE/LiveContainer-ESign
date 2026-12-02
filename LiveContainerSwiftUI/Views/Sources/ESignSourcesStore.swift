@@ -132,6 +132,7 @@ final class ESignSourcesStore: ObservableObject {
     private static let deviceUDIDAccount = "deviceUDID.v1"
     private var hasLoaded = false
     private var memoryCache: [String: ESignSource] = [:]
+    private var memoryCacheOrder: [String] = []
     private var sortedCache: [String: (key: String, apps: [ESignApp])] = [:]
     private var totalSizeCache: [String: (key: String, bytes: Int64)] = [:]
     private var allAppsCache: (key: String, apps: [ESignApp])?
@@ -163,10 +164,14 @@ final class ESignSourcesStore: ObservableObject {
             entries[index].unlockRecord = unlockRecord(for: urlString)
             if let url = URL(string: urlString) {
                 if let cached = memoryCache[urlString] {
+                    touchMemoryCache(urlString)
                     entries[index].source = cached
                 } else if let data = cachedData(for: url) {
                     // Parsing 20k+ entries takes a while: keep it off the main
                     // thread so switching to the sources tab never stalls.
+                    if let meta = cachedMetadata(for: url) {
+                        entries[index].lastUpdated = meta.fetchedAt
+                    }
                     scheduleCachedParse(data: data, url: url, entryID: urlString)
                 }
             }
@@ -182,7 +187,7 @@ final class ESignSourcesStore: ObservableObject {
                 try ESignParser.parse(data: data, sourceURL: url)
             }.value
             guard let self, let parsed else { return }
-            self.memoryCache[entryID] = parsed
+            self.storeMemoryCache(parsed, for: entryID)
             guard let index = self.entries.firstIndex(where: { $0.id == entryID }) else { return }
             self.entries[index].source = parsed
             self.entries[index].lastUpdated = Date()
@@ -290,7 +295,7 @@ final class ESignSourcesStore: ObservableObject {
         if let url = URL(string: entries[index].stored.url) {
             removeCache(for: url)
         }
-        memoryCache.removeValue(forKey: id)
+        dropMemoryCache(id)
         clearUnlock(urlString: entries[index].stored.url)
         entries.remove(at: index)
         resortOrder()
@@ -455,7 +460,7 @@ final class ESignSourcesStore: ObservableObject {
             let result = try await ESignLoader.load(url: url, option: option)
             guard let current = entries.firstIndex(where: { $0.id == id }) else { return }
             entries[current].source = result.source
-            memoryCache[id] = result.source
+            storeMemoryCache(result.source, for: id)
             invalidateSortedCaches()
             entries[current].error = nil
             entries[current].lastUpdated = Date()
@@ -468,7 +473,7 @@ final class ESignSourcesStore: ObservableObject {
                                                    unlockedAt: Date(), expiresAt: nil),
                                  for: entries[current].stored.url)
             }
-            storeCache(result.data, for: url)
+            storeCache(result.data, for: url, appCount: result.source.apps.count)
         } catch {
             guard let current = entries.firstIndex(where: { $0.id == id }) else { return }
             entries[current].isLoading = false
@@ -542,14 +547,14 @@ final class ESignSourcesStore: ObservableObject {
             let result = try await ESignLoader.load(url: url, option: option)
             guard let current = entries.firstIndex(where: { $0.id == id }) else { return nil }
             entries[current].source = result.source
-            memoryCache[id] = result.source
+            storeMemoryCache(result.source, for: id)
             entries[current].error = nil
             entries[current].lastUpdated = Date()
             entries[current].refreshProgress = nil
             entries[current].needsUnlock = false
             saveUnlockRecord(ESignUnlockRecord(code: trimmed, unlockedAt: Date(), expiresAt: nil),
                              for: entries[current].stored.url)
-            storeCache(result.data, for: url)
+            storeCache(result.data, for: url, appCount: result.source.apps.count)
             return nil
         } catch {
             guard let current = entries.firstIndex(where: { $0.id == id }) else { return nil }
@@ -576,7 +581,7 @@ final class ESignSourcesStore: ObservableObject {
             let result = try await ESignLoader.restore(url: url, option: option)
             guard let current = entries.firstIndex(where: { $0.id == id }) else { return nil }
             entries[current].source = result.source
-            memoryCache[id] = result.source
+            storeMemoryCache(result.source, for: id)
             entries[current].error = nil
             entries[current].lastUpdated = Date()
             entries[current].refreshProgress = nil
@@ -584,7 +589,7 @@ final class ESignSourcesStore: ObservableObject {
             saveUnlockRecord(ESignUnlockRecord(code: entries[current].unlockRecord?.code,
                                                unlockedAt: Date(), expiresAt: nil),
                              for: entries[current].stored.url)
-            storeCache(result.data, for: url)
+            storeCache(result.data, for: url, appCount: result.source.apps.count)
             return nil
         } catch {
             guard let current = entries.firstIndex(where: { $0.id == id }) else { return nil }
@@ -670,23 +675,46 @@ final class ESignSourcesStore: ObservableObject {
 
     /// Disk budget of the catalog cache (reference: `SourceCacheDiskPolicy`).
     /// Without these limits a handful of 11 MB catalogs fill the cache directory.
-    private static let cacheMaximumEntryCount = 24
+    /// The entry count also covers the per-catalog metadata sidecar files.
+    private static let cacheMaximumEntryCount = 48
     private static let cacheMaximumTotalBytes = 96 * 1024 * 1024
     private static let cacheMaximumEntryBytes = 32 * 1024 * 1024
     private static let cacheMaximumAge: TimeInterval = 14 * 24 * 60 * 60
+
+    /// Sidecar metadata of one cached catalog (reference `SourceCacheEntry` keeps the
+    /// same facts next to the payload).
+    struct ESignCacheMetadata: Codable, Equatable {
+        var fetchedAt: Date
+        var requestFingerprint: String
+        var appCount: Int
+    }
 
     func cachedData(for url: URL) -> Data? {
         guard let fileURL = cacheFileURL(for: url) else { return nil }
         return try? Data(contentsOf: fileURL)
     }
 
-    func storeCache(_ data: Data, for url: URL) {
+    func cachedMetadata(for url: URL) -> ESignCacheMetadata? {
+        guard let metaURL = cacheMetaURL(for: url), let data = try? Data(contentsOf: metaURL) else { return nil }
+        return try? JSONDecoder().decode(ESignCacheMetadata.self, from: data)
+    }
+
+    func storeCache(_ data: Data, for url: URL, appCount: Int = 0) {
         guard let fileURL = cacheFileURL(for: url) else { return }
         guard data.count <= Self.cacheMaximumEntryBytes else {
             try? FileManager.default.removeItem(at: fileURL)
+            if let metaURL = cacheMetaURL(for: url) { try? FileManager.default.removeItem(at: metaURL) }
             return
         }
         try? data.write(to: fileURL, options: .atomic)
+        if let metaURL = cacheMetaURL(for: url) {
+            let meta = ESignCacheMetadata(fetchedAt: Date(),
+                                          requestFingerprint: "\(data.count)-\(appCount)",
+                                          appCount: appCount)
+            if let encoded = try? JSONEncoder().encode(meta) {
+                try? encoded.write(to: metaURL, options: .atomic)
+            }
+        }
         pruneCacheIfNeeded()
     }
 
@@ -723,8 +751,12 @@ final class ESignSourcesStore: ObservableObject {
     }
 
     func removeCache(for url: URL) {
-        guard let fileURL = cacheFileURL(for: url) else { return }
-        try? FileManager.default.removeItem(at: fileURL)
+        if let fileURL = cacheFileURL(for: url) {
+            try? FileManager.default.removeItem(at: fileURL)
+        }
+        if let metaURL = cacheMetaURL(for: url) {
+            try? FileManager.default.removeItem(at: metaURL)
+        }
     }
 
     private func cacheDirectoryURL() -> URL? {
@@ -738,6 +770,16 @@ final class ESignSourcesStore: ObservableObject {
     }
 
     private func cacheFileURL(for url: URL) -> URL? {
+        cacheFileURL(for: url, suffix: "json")
+    }
+
+    /// Sidecar metadata (`fetchedAt` / fingerprint / app count), so a cold start can
+    /// show when a source was last refreshed without parsing the catalog.
+    private func cacheMetaURL(for url: URL) -> URL? {
+        cacheFileURL(for: url, suffix: "meta.json")
+    }
+
+    private func cacheFileURL(for url: URL, suffix: String) -> URL? {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
         guard let caches else { return nil }
         let directory = caches.appendingPathComponent(cacheDirectoryName, isDirectory: true)
@@ -746,6 +788,43 @@ final class ESignSourcesStore: ObservableObject {
         }
         let digest = SHA256.hash(data: Data(url.absoluteString.utf8))
         let hex = digest.map { String(format: "%02x", $0) }.joined()
-        return directory.appendingPathComponent("\(hex).json")
+        return directory.appendingPathComponent("\(hex).\(suffix)")
+    }
+
+    // MARK: - Memory cache (LRU)
+
+    /// Reference `SourcesManager`: memoryCache / memoryCacheLRU /
+    /// memoryCacheTotalCost. Evicting an entry never loses data - the catalog still
+    /// lives on disk - it only costs a re-parse next time.
+    private static let memoryCacheMaximumEntries = 8
+    private static let memoryCacheMaximumCost = 200_000
+
+    func storeMemoryCache(_ source: ESignSource, for id: String) {
+        memoryCache[id] = source
+        memoryCacheOrder.removeAll { $0 == id }
+        memoryCacheOrder.append(id)
+        trimMemoryCache()
+    }
+
+    private func touchMemoryCache(_ id: String) {
+        guard memoryCache[id] != nil else { return }
+        memoryCacheOrder.removeAll { $0 == id }
+        memoryCacheOrder.append(id)
+    }
+
+    private func trimMemoryCache() {
+        var total = memoryCache.values.reduce(0) { $0 + $1.apps.count }
+        while (memoryCache.count > Self.memoryCacheMaximumEntries || total > Self.memoryCacheMaximumCost),
+              let oldest = memoryCacheOrder.first {
+            memoryCacheOrder.removeFirst()
+            if let removed = memoryCache.removeValue(forKey: oldest) {
+                total -= removed.apps.count
+            }
+        }
+    }
+
+    private func dropMemoryCache(_ id: String) {
+        memoryCache.removeValue(forKey: id)
+        memoryCacheOrder.removeAll { $0 == id }
     }
 }
