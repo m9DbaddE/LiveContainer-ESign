@@ -104,7 +104,7 @@ struct ESignUnlockSheet: View {
                     } label: {
                         HStack {
                             if operation == .code { ProgressView().controlSize(.small) }
-                            Text(operation == .code ? "lc.sources.unlocking".loc : "lc.sources.unlock".loc).bold()
+                            Text(operation == .code ? "lc.sources.unlocking".loc : "lc.sources.unlock".loc).fontWeight(.bold)
                         }
                         .frame(maxWidth: .infinity)
                     }

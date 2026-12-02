@@ -65,7 +65,7 @@ struct ESignAppDetailView: View {
             ESignRemoteIcon(url: app.iconURL, fallbackName: app.name, identity: app.bundleIdentifier, size: 88, cornerRadius: 20)
             VStack(alignment: .leading, spacing: 6) {
                 Text(app.name)
-                    .font(.title2).bold()
+                    .font(.title2).fontWeight(.bold)
                     .fixedSize(horizontal: false, vertical: true)
                 if let developer = app.developer, !developer.isEmpty {
                     Text(developer)
@@ -105,7 +105,7 @@ struct ESignAppDetailView: View {
                 HStack {
                     Image(systemName: app.downloadURL == nil ? "lock.open" : "arrow.down.circle.fill")
                     Text(app.downloadURL == nil ? "lc.sources.unlock".loc : "lc.sources.download".loc)
-                        .bold()
+                        .fontWeight(.bold)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
@@ -238,7 +238,7 @@ struct ESignAppDetailView: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(version.displayVersion.isEmpty ? version.version : version.displayVersion)
-                            .font(.footnote).bold()
+                            .font(.footnote).fontWeight(.bold)
                         HStack(spacing: 6) {
                             if let date = version.releaseDate {
                                 Text(Self.dateFormatter.string(from: date))

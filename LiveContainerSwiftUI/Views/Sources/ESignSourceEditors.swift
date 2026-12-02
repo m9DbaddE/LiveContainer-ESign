@@ -42,7 +42,7 @@ struct ESignSourceAddSheet: View {
                     } label: {
                         HStack {
                             if isAdding { ProgressView().controlSize(.small) }
-                            Text("lc.sources.add".loc).bold()
+                            Text("lc.sources.add".loc).fontWeight(.bold)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -428,7 +428,7 @@ struct ESignManageSourcesSheet: View {
             ESignRemoteIcon(url: entry.iconURL, fallbackName: entry.displayName, identity: entry.stored.url, size: 32, cornerRadius: 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.displayName)
-                    .font(.subheadline).bold()
+                    .font(.subheadline).fontWeight(.bold)
                     .lineLimit(1)
                 Text(entry.stored.url)
                     .font(.caption2)
