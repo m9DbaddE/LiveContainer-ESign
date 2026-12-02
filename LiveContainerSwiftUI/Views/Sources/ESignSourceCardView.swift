@@ -31,9 +31,19 @@ struct ESignSourceCardView: View {
     @State private var announcementExpanded = false
     @State private var showsAllNews = false
     @State private var didRequestInitialUnlock = false
+    /// Search scoped to this source's list.
+    @State private var appSearchText = ""
 
     private var apps: [ESignApp] {
         store.sortedApps(for: entry)
+    }
+
+    /// Per-source search on top of the sorted list (reference `SourceAppsSheet`
+    /// carries its own search field).
+    private var filteredApps: [ESignApp] {
+        let query = appSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return apps }
+        return apps.filter { $0.matches(query: query) }
     }
 
     var body: some View {
@@ -156,6 +166,17 @@ struct ESignSourceCardView: View {
                                 : entry.displayName)
 
             Spacer()
+
+            // Reference `SourceAppsSheet` closes with a Done action; the inline card
+            // exposes the same affordance while expanded.
+            if entry.isExpanded, !isSelecting {
+                Button(action: onToggleExpand) {
+                    Text("lc.common.done".loc)
+                        .font(.footnote).bold()
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+            }
 
             // Reference `SourceRow` expresses the locked state as a trailing action
             // with `lock.circle.fill` instead of a full width banner.
@@ -498,9 +519,35 @@ struct ESignSourceCardView: View {
     // MARK: - App list (dynamic pagination)
 
     private var appList: some View {
-        let items = apps
+        let items = filteredApps
         let visibleCount = min(entry.visibleCount, items.count)
         return LazyVStack(spacing: 10) {
+            // Reference `SourceAppsSheet` is a page with its own search; the inline
+            // card keeps that affordance at the top of the list.
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                TextField("lc.sources.search_sources".loc, text: $appSearchText)
+                    .font(.caption)
+                    .textFieldStyle(.plain)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+                if !appSearchText.isEmpty {
+                    Button {
+                        appSearchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 10)
+                .fill(Color(uiColor: UIColor.secondarySystemBackground)))
             if items.isEmpty {
                 Text(entry.categorySelection == .all && entry.priceSelection == .all
                      ? "lc.sources.no_apps".loc
