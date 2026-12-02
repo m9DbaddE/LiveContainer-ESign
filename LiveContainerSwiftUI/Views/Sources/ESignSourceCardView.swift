@@ -24,6 +24,8 @@ struct ESignSourceCardView: View {
     var onToggleExpand: () -> Void
     var onLoadMore: () -> Void
 
+    @State private var announcementExpanded = false
+
     private var apps: [ESignApp] {
         store.sortedApps(for: entry)
     }
@@ -136,7 +138,8 @@ struct ESignSourceCardView: View {
     // MARK: - Announcement
 
     private func announcementBlock(_ announcement: ESignAnnouncement) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let isLong = Self.isLongAnnouncement(announcement.content)
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "megaphone.fill")
                     .font(.caption)
@@ -150,13 +153,34 @@ struct ESignSourceCardView: View {
             }
             Text(announcement.content)
                 .font(.caption)
-                .lineLimit(8)
+                .lineLimit(announcementExpanded ? nil : 4)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if isLong {
+                HStack(spacing: 4) {
+                    Text(announcementExpanded ? "lc.sources.collapse".loc : "lc.sources.expand".loc)
+                    Image(systemName: announcementExpanded ? "chevron.up" : "chevron.down")
+                }
+                .font(.caption2).bold()
+            }
         }
         .foregroundStyle(Color.orange)
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.12)))
+        .contentShape(RoundedRectangle(cornerRadius: 12))
+        .onTapGesture {
+            guard isLong else { return }
+            withAnimation(.easeInOut(duration: 0.15)) {
+                announcementExpanded.toggle()
+            }
+        }
+    }
+
+    /// Rough "is longer than four lines" check - a few newlines or a lot of text.
+    static func isLongAnnouncement(_ content: String) -> Bool {
+        if content.count > 120 { return true }
+        return content.filter { $0 == "\n" }.count >= 4
     }
 
     // MARK: - Filters

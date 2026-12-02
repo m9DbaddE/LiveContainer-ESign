@@ -29141,6 +29141,22 @@
         }
       }
     },
+    "lc.sources.collapse" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show less"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收起"
+          }
+        }
+      }
+    },
     "lc.sources.copy_udid" : {
       "localizations" : {
         "en" : {
@@ -29964,6 +29980,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本項目不包含下載網址。"
+          }
+        }
+      }
+    },
+    "lc.sources.expand" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show more"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展开"
           }
         }
       }
