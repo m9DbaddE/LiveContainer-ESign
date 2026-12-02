@@ -72,9 +72,17 @@ struct ESignSourcesView: View {
             ESignDeviceSheet(store: store, isPresented: $showingDeviceSheet)
         }
         .sheet(isPresented: $showingBrowseAll) {
-            ESignAllSourcesAppsView(store: store, isPresented: $showingBrowseAll) { app in
+            ESignAllSourcesAppsView(store: store, isPresented: $showingBrowseAll, onInstall: { app in
                 install(app: app)
-            }
+            }, onUnlockSource: { app in
+                // Reference `AllSourceAppsSheet.onUnlockSource`: close the merged list
+                // and open that source's unlock flow.
+                guard let entry = store.entries.first(where: { $0.source?.name == app.sourceIdentifier }) else { return }
+                showingBrowseAll = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    requestUnlock(entry)
+                }
+            })
         }
         .alert("lc.common.error".loc, isPresented: Binding(
             get: { errorMessage != nil },

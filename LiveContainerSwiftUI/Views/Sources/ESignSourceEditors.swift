@@ -525,6 +525,9 @@ struct ESignAllSourcesAppsView: View {
     @ObservedObject var store: ESignSourcesStore
     @Binding var isPresented: Bool
     var onInstall: (ESignApp) -> Void
+    /// Reference `AllSourceAppsSheet.onUnlockSource`: a locked row can send the user
+    /// straight to that source's unlock dialog.
+    var onUnlockSource: ((ESignApp) -> Void)?
 
     /// Reference `SourceAppAllSourcesSortOption{name, size, date, source}`: the
     /// merged list has no version dimension.
@@ -597,7 +600,13 @@ struct ESignAllSourcesAppsView: View {
                     } else {
                         ForEach(visible) { app in
                             VStack(alignment: .leading, spacing: 2) {
-                                ESignAppRowView(app: app, onInstall: { onInstall(app) })
+                                ESignAppRowView(app: app, onInstall: {
+                                    if app.downloadURL == nil, let onUnlockSource {
+                                        onUnlockSource(app)
+                                    } else {
+                                        onInstall(app)
+                                    }
+                                })
                                 // Reference `SourceAppFactRow.sourceName`: in the merged
                                 // list every row states which source it came from.
                                 Text(app.sourceIdentifier)
