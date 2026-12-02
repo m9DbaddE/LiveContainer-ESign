@@ -536,6 +536,41 @@ struct ESignAllSourcesAppsView: View {
     @State private var detailApp: ESignApp?
     @State private var visibleCount = ESignSourcesStore.initialPageSize
 
+    /// Reference `AllSourceAppsSheet.aggregateLoadState`: the merged list reports
+    /// loading / partial failure / total failure and offers a retry.
+    @ViewBuilder
+    private var aggregateStatus: some View {
+        let loadingCount = store.entries.filter { $0.isLoading }.count
+        let errorCount = store.entries.filter { $0.error != nil }.count
+        if loadingCount > 0 {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("lc.sources.loading_apps".loc)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+        } else if errorCount > 0 {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+                Text(errorCount == store.entries.count
+                     ? "lc.sources.load_failed".loc
+                     : "lc.sources.partial_results".loc)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Button("lc.sources.refresh".loc) {
+                    Task { await store.refreshAllSources() }
+                }
+                .font(.caption2)
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+            }
+        }
+    }
+
     var body: some View {
         NavigationView {
             List {
@@ -552,6 +587,7 @@ struct ESignAllSourcesAppsView: View {
                         Spacer(minLength: 0)
                     }
                     .foregroundStyle(.secondary)
+                    aggregateStatus
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(ESignCategory.allCases) { category in
