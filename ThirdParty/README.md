@@ -40,12 +40,14 @@ git clone --depth 1 --branch lcss-original https://github.com/dompling/LC-SS-wid
 
 ## 运行时如何生效
 
-编译产物随包放在 `LiveContainer.app/HostTweaks/`。`LiveContainer/LCBootstrap.m` 启动后只做复制：
+编译产物随包放在 `LiveContainer.app/HostTweaks/`。`LiveContainer/LCBootstrap.m` 启动后只做链接：
 
-1. 把两个 dylib 复制进全局 tweak 目录（独立包 `Documents/Tweaks`，共享包
-   `AppGroup/LiveContainer/Tweaks`），大小一致时跳过，不覆盖用户已签名的副本；
-2. **不自动签名、不自动启动 TweakLoader**；插件只是出现在 Tweaks 页，
+1. 在全局 tweak 目录（独立包 `Documents/Tweaks`，共享包
+   `AppGroup/LiveContainer/Tweaks`）为两个 dylib 建**符号链接**，指向
+   `HostTweaks/<name>` —— 与 `Frameworks/TweakLoader.dylib` 的安装方式相同，不复制文件；
+2. 该路径上如果已有真实文件（用户签过名的副本），保持不动；
+3. **不自动签名、不自动启动 TweakLoader**；插件只是出现在 Tweaks 页，
    用户在那里签名后才由 TweakLoader 按上游规则加载；
-3. 停用复制：UserDefaults `LCBundledPluginsDisabled = YES`。
+4. 停用链接：UserDefaults `LCBundledPluginsDisabled = YES`。
 
-日志：`[LC] Copied bundled plugin <path> (not loaded)`。
+日志：`[LC] Linked bundled plugin <path> -> <bundle path> (not loaded)`。

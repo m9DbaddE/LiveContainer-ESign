@@ -44,9 +44,12 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
 1. 两个 dylib 由 `ThirdParty/build-plugins.sh` 用上游自带脚本编译（LCGridLayout 用 `scripts/build.sh`；
    LCFloatingMenu 用 `LCOrbit/Build/build.sh`，失败时回退到等价的直编命令）。插件源码保持上游
    最新开发版原样，未打任何补丁。产物随包放在 `LiveContainer.app/HostTweaks/`。
-2. `LCBootstrap` 启动后（主队列）只做一件事：把这两个 dylib **复制**到全局 tweak 目录
-   （独立包 `Documents/Tweaks`，共享包 `AppGroup/LiveContainer/Tweaks`），大小一致时跳过，
-   不覆盖用户已签名的版本。日志：`[LC] Copied bundled plugin <path> (not loaded)`。
+2. `LCBootstrap` 启动后（主队列）只做一件事：在全局 tweak 目录里为这两个 dylib 建**符号链接**
+   （独立包 `Documents/Tweaks`，共享包 `AppGroup/LiveContainer/Tweaks`），指向
+   `LiveContainer.app/HostTweaks/<name>` —— 与 LCBootstrap 给
+   `Frameworks/TweakLoader.dylib` 建链接的做法完全一致，不复制字节。
+   若该路径上已存在真实文件（例如用户自己签过名的副本），保持不动、绝不替换。
+   日志：`[LC] Linked bundled plugin <path> -> <bundle path> (not loaded)`。
 3. **不自动签名、不自动 dlopen TweakLoader**：插件只是出现在 LC 的 Tweaks 页，是否加载完全由
    用户决定 —— 在 Tweaks 页用当前证书签名后，或打开上游的 `LCLoadTweaksToSelf` 开关
    （默认关闭，恢复上游行为）后，TweakLoader 才会把它们注入宿主/对应 Guest。
@@ -71,8 +74,8 @@ LiveContainer 的「软件源」标签页，界面、文案与交互对齐原 Ap
   `group.com.rileytestut.AltStore`）、`keychain-access-groups`（128 个 `…com.kdt.livecontainer.shared[.N]`）、
   `application-identifier`、`team-identifier`、`get-task-allow`、healthkit 与 increased-memory-limit；
   `LaunchAppExtension` / `ShareExtension` 含同样的两个 App Group
-- 插件源位于 `LiveContainer.app/HostTweaks/`，运行时仅复制进全局 tweak 目录；
-  `LiveContainerShared` 里是 `[LC] Copied bundled plugin %@ (not loaded)`，不含自动签名 /
+- 插件源位于 `LiveContainer.app/HostTweaks/`，运行时只在全局 tweak 目录建符号链接（不复制）；
+  `LiveContainerShared` 里是 `[LC] Linked bundled plugin %@ -> %@ (not loaded)`，不含自动签名 /
   自动加载 TweakLoader 的代码路径
 - 包体 5,807,106 字节；SHA-256 以 Release 里的 `LiveContainer-ESign.ipa.sha256` 为准
   （当前构建 `630422f9…9332`，每次重新构建的签名时间戳会让哈希变化，内容一致）
