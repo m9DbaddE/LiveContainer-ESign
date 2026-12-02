@@ -256,26 +256,29 @@ struct ESignSourceCardView: View {
 
     // MARK: - Metadata chips
 
-    /// Mirrors `SourceMetadataChips{appCount, totalSize, refreshedAt}`: one capsule
-    /// per fact, only rendered when the fact is actually known.
+    /// Mirrors `SourceMetadataChips{appCount, totalSize, refreshedAt}`. The reference
+    /// always renders the three chips (`SourceMetadataFullChip`); a fact that is not
+    /// known yet shows a placeholder so the row does not reflow once it arrives.
     private var metadataChips: some View {
         let appCount = entry.source?.apps.count ?? 0
         let totalSize = store.totalSize(for: entry)
         return HStack(spacing: 6) {
-            if appCount > 0 {
-                metadataChip(icon: "square.stack.3d.up.fill",
-                             text: "lc.sources.count %@".localizeWithFormat("\(appCount)"))
-            }
-            if totalSize > 0 {
-                metadataChip(icon: "internaldrive.fill",
-                             text: Self.sizeFormatter.string(fromByteCount: totalSize))
-            }
-            if let updated = entry.lastUpdated {
-                metadataChip(icon: "clock.fill", text: Self.dateFormatter.string(from: updated))
-            }
+            metadataChip(icon: "square.stack.3d.up.fill",
+                         text: appCount > 0
+                            ? "lc.sources.count %@".localizeWithFormat("\(appCount)")
+                            : Self.placeholder)
+            metadataChip(icon: "internaldrive.fill",
+                         text: totalSize > 0
+                            ? Self.sizeFormatter.string(fromByteCount: totalSize)
+                            : Self.placeholder)
+            metadataChip(icon: "clock.fill",
+                         text: entry.lastUpdated.map { Self.dateFormatter.string(from: $0) }
+                            ?? Self.placeholder)
             Spacer(minLength: 0)
         }
     }
+
+    private static let placeholder = "—"
 
     private func metadataChip(icon: String, text: String) -> some View {
         HStack(spacing: 4) {
