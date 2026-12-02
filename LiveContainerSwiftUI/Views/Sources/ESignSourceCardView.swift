@@ -822,7 +822,7 @@ struct ESignAppRowView: View {
         if !app.version.isEmpty { parts.append(app.displayVersion) }
         if !app.bundleIdentifier.isEmpty { parts.append(app.bundleIdentifier) }
         if parts.isEmpty { parts.append(app.name) }
-        return parts.joined(separator: " â€?")
+        return parts.joined(separator: " â€¢")
     }
 }
 
