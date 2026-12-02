@@ -868,16 +868,39 @@ struct ESignAppRowView: View {
         case .failed:
             rowIconButton("arrow.clockwise", label: "lc.sources.refresh") { onInstall() }
         default:
-            Button(action: onInstall) {
-                Text(app.downloadURL == nil ? "lc.sources.unlock".loc : "lc.sources.download".loc)
-                    .font(.footnote).bold()
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(Capsule().fill(Color.accentColor))
+            switch app.actionKind {
+            case .web, .testFlight:
+                // Reference `actionKind == .web`: the row opens the page instead of
+                // pretending it can download the payload.
+                if let url = app.downloadURL {
+                    Link(destination: url) {
+                        Text("lc.sources.open".loc)
+                            .font(.footnote).bold()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(Color.accentColor))
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    fallbackInstallButton
+                }
+            default:
+                fallbackInstallButton
             }
-            .buttonStyle(.plain)
         }
+    }
+
+    private var fallbackInstallButton: some View {
+        Button(action: onInstall) {
+            Text(app.downloadURL == nil ? "lc.sources.unlock".loc : "lc.sources.download".loc)
+                .font(.footnote).bold()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(Color.accentColor))
+        }
+        .buttonStyle(.plain)
     }
 
     private func rowIconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {

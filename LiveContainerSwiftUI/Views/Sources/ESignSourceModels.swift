@@ -155,6 +155,9 @@ struct ESignApp: Identifiable, Hashable, Sendable {
     /// Mirrors `isLanZouCloud`: the download goes through a LanZou (蓝奏云) share
     /// page, which cannot be fetched with a plain URLSession request.
     var isLanZouCloud: Bool = false
+    /// Resolved primary action: install an IPA, open a web page, join a TestFlight
+    /// beta, or hand the entry over as a bookmark.
+    var actionKind: ESignAppActionKind = .download
     /// URL the user can open to buy / fetch an unlock code for this app.
     var payURL: URL?
     var codeURL: URL?
@@ -256,6 +259,14 @@ enum ESignSourceFormat: String, Hashable, Sendable {
         case .externalInstaller: return "arrow.up.forward.app"
         }
     }
+}
+
+/// What the row's primary action does (reference `SourceAppActionKind`).
+enum ESignAppActionKind: String, Hashable, Sendable {
+    case download
+    case web
+    case bookmark
+    case testFlight
 }
 
 /// A parsed ESign style source document.

@@ -419,6 +419,26 @@ enum ESignParser {
         return hasDownload || hasBundle
     }
 
+    /// Classifies what the primary row action should do (reference
+    /// `SourceAppActionKind{download, web, bookmark, testFlight}`).
+    static func actionKind(for downloadURL: URL?, flags: [String: Any]) -> ESignAppActionKind {
+        if firstBool(flags, ["testflight", "isTestFlight", "is_testflight"]) == true {
+            return .testFlight
+        }
+        guard let downloadURL else { return .bookmark }
+        let host = downloadURL.host?.lowercased() ?? ""
+        if host.contains("testflight.apple.com") || host.contains("beta.itunes.apple.com") {
+            return .testFlight
+        }
+        if downloadURL.scheme?.lowercased() == "itms-services" { return .download }
+        let path = downloadURL.path.lowercased()
+        if path.hasSuffix(".ipa") || path.hasSuffix(".plist") || path.hasSuffix(".ipa.txt") {
+            return .download
+        }
+        // Anything else is a page that has to be opened rather than downloaded.
+        return .web
+    }
+
     // MARK: - App building
 
     static func buildApp(from dict: [String: Any], sourceURL: URL, sourceIdentifier: String, rowIndex: Int = 0) -> ESignApp? {
@@ -455,6 +475,9 @@ enum ESignParser {
         let isLocked = firstBool(dict, Keys.isLocked) ?? false
         let isPaid = firstBool(dict, Keys.isPaid) ?? false
         let isLanZouCloud = firstBool(dict, Keys.isLanZouCloud) ?? false
+        // Reference `SourceAppActionKind`: the row's primary action follows from what
+        // the payload actually points at.
+        let actionKind = Self.actionKind(for: downloadURL, flags: dict)
         let versions = buildVersionHistory(from: dict, base: sourceURL)
 
         let app = ESignApp(
@@ -480,6 +503,7 @@ enum ESignParser {
             isPaidBySource: isPaid,
             isLocked: isLocked,
             isLanZouCloud: isLanZouCloud,
+            actionKind: actionKind,
             payURL: firstURL(dict, Keys.payURL, base: sourceURL),
             codeURL: firstURL(dict, Keys.codeURL, base: sourceURL),
             sourceIdentifier: sourceIdentifier,
