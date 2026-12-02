@@ -533,6 +533,18 @@ struct ESignAllSourcesAppsView: View {
         NavigationView {
             List {
                 Section {
+                    // Reference `AllSourceAppsSheet`: the aggregate screen states how
+                    // many sources it merged and how many apps that should be.
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.stack.3d.up.fill").font(.caption2)
+                        Text("lc.sources.sources_count".loc + ": \(store.entries.filter { $0.source != nil }.count)")
+                            .font(.caption2)
+                        Text("·").font(.caption2)
+                        Text("lc.sources.count %@".localizeWithFormat("\(store.allApps.count)"))
+                            .font(.caption2)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(.secondary)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(ESignCategory.allCases) { category in
