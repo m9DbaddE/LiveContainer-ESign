@@ -84,7 +84,13 @@ struct ESignSourcesView: View {
         } message: {
             Text(errorMessage ?? "")
         }
-        .alert("lc.sources.removeConfirmation.title".loc, isPresented: Binding(
+        .alert(store.notice ?? "", isPresented: Binding(
+            get: { store.notice != nil },
+            set: { if !$0 { store.notice = nil } })
+        ) {
+            Button("lc.common.ok".loc, role: .cancel) { store.notice = nil }
+        }
+        .alert("lc.sources.delete_confirm".loc, isPresented: Binding(
             get: { pendingRemoval != nil },
             set: { if !$0 { pendingRemoval = nil } })
         ) {
@@ -157,6 +163,17 @@ struct ESignSourcesView: View {
                     emptyState
                 } else {
                     summaryChips
+                    if store.entries.allSatisfy({ $0.source == nil && $0.error != nil }) {
+                        // Reference `SourceListContentView.onRetry`: an entirely failed
+                        // list still offers a retry.
+                        Button {
+                            Task { await store.refreshAllSources() }
+                        } label: {
+                            Label("lc.sources.refresh_all".loc, systemImage: "arrow.clockwise")
+                                .font(.footnote)
+                        }
+                        .buttonStyle(.bordered)
+                    }
                     if store.isRefreshingAll {
                         refreshProgressCard
                     } else if store.lastRefreshFailureCount > 0 {

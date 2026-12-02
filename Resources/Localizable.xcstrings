@@ -29552,7 +29552,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "连接 %@ 超时。请检查网络或稍后重试。"
+            "value": "连接 %@ 超时。请检查网络后重试。"
           }
         }
       }

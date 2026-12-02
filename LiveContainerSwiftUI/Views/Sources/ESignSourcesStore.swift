@@ -109,6 +109,8 @@ final class ESignSourcesStore: ObservableObject {
 
     @Published private(set) var entries: [Entry] = []
     @Published var isRefreshingAll = false
+    /// Transient feedback for the sources screen (`sources.refreshed` etc.).
+    @Published var notice: String?
     /// 0...1 progress of the running batch (reference: `catalog.batchOperation.progress`).
     @Published var refreshAllProgress: Double = 0
     private var refreshAllCancelled = false
@@ -259,7 +261,7 @@ final class ESignSourcesStore: ObservableObject {
             return "lc.sources.error.invalidUrl".loc
         }
         if entries.contains(where: { $0.stored.url == url.absoluteString }) {
-            return "lc.sources.error.duplicate".loc
+            return "lc.sources.url_exists".loc
         }
         let stored = ESignStoredSource(url: url.absoluteString,
                                        customName: (customName?.isEmpty ?? true) ? nil : customName,
@@ -444,6 +446,11 @@ final class ESignSourcesStore: ObservableObject {
         lastRefreshFailureCount = entries.filter { $0.error != nil }.count
         isRefreshingAll = false
         refreshAllProgress = 0
+        if !refreshAllCancelled {
+            notice = lastRefreshFailureCount > 0
+                ? "lc.sources.refresh_all_partial".loc
+                : "lc.sources.refresh_all_done".loc
+        }
     }
 
     func refreshSource(id: String) async {
@@ -474,6 +481,11 @@ final class ESignSourcesStore: ObservableObject {
                                  for: entries[current].stored.url)
             }
             storeCache(result.data, for: url, appCount: result.source.apps.count)
+            if !isRefreshingAll {
+                // A single source refresh announces itself; the batch has its own
+                // "all refreshed" notice.
+                notice = "lc.sources.refreshed".loc
+            }
         } catch {
             guard let current = entries.firstIndex(where: { $0.id == id }) else { return }
             entries[current].isLoading = false

@@ -34,7 +34,7 @@ struct ESignSourceAddSheet: View {
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
                         .focused($urlFocused)
-                    TextField("lc.sources.name_optional".loc, text: $nameText)
+                    TextField("lc.sources.name_placeholder".loc, text: $nameText)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
                     Button {
@@ -149,7 +149,7 @@ struct ESignSourceEditSheet: View {
                         .keyboardType(.URL)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
-                    TextField("lc.sources.name_optional".loc, text: $nameText)
+                    TextField("lc.sources.name_placeholder".loc, text: $nameText)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
                 } header: {

@@ -166,6 +166,11 @@ struct ESignSourceCardView: View {
                         } label: {
                             Label("lc.sources.copy_url".loc, systemImage: "doc.on.doc")
                         }
+                        Button {
+                            UIPasteboard.general.string = store.exportSourceText(ids: [entry.id])
+                        } label: {
+                            Label("lc.sources.export".loc, systemImage: "square.and.arrow.up")
+                        }
                     }
                     Button(role: .destructive, action: onRemove) {
                         Label("lc.sources.delete".loc, systemImage: "trash")
