@@ -218,17 +218,18 @@ enum ESignParser {
         let announcement = parseAnnouncement(from: root)
 
         var apps: [ESignApp] = []
-        var seenKeys = Set<String>()
-        // Never render an unbounded catalog: some "all apps" feeds carry tens of
-        // thousands of entries and would stall the UI.
-        for appObject in appObjects {
-            if let app = buildApp(from: appObject, sourceURL: sourceURL, sourceIdentifier: name) {
-                var key = app.bundleIdentifier + "|" + app.version + "|" + (app.downloadURL?.absoluteString ?? "")
-                if key.isEmpty { key = app.name + "|" + app.version }
-                if seenKeys.contains(key) { continue }
-                seenKeys.insert(key)
-                apps.append(app)
+        // Only collapse entries that point at the exact same payload. Locked
+        // catalogs carry no download URLs yet, and ESign sources often ship the
+        // same app name/version from several upstreams - those must be kept.
+        var seenDownloadURLs = Set<String>()
+        for (index, appObject) in appObjects.enumerated() {
+            guard let app = buildApp(from: appObject, sourceURL: sourceURL,
+                                     sourceIdentifier: name, rowIndex: index) else { continue }
+            if let url = app.downloadURL?.absoluteString, !url.isEmpty {
+                if seenDownloadURLs.contains(url) { continue }
+                seenDownloadURLs.insert(url)
             }
+            apps.append(app)
         }
 
         if apps.isEmpty && appObjects.count > 0 {
@@ -333,7 +334,7 @@ enum ESignParser {
 
     // MARK: - App building
 
-    static func buildApp(from dict: [String: Any], sourceURL: URL, sourceIdentifier: String) -> ESignApp? {
+    static func buildApp(from dict: [String: Any], sourceURL: URL, sourceIdentifier: String, rowIndex: Int = 0) -> ESignApp? {
         let name = firstString(dict, Keys.appName)
         var downloadString = firstString(dict, Keys.download)
         var versionString = firstString(dict, Keys.version)
@@ -369,7 +370,9 @@ enum ESignParser {
         let versions = buildVersionHistory(from: dict, base: sourceURL)
 
         let app = ESignApp(
-            id: bundleId.isEmpty ? (downloadURL?.absoluteString ?? name) : bundleId,
+            id: appIdentifier(bundleIdentifier: bundleId, name: name,
+                              version: versionString ?? "", downloadURL: downloadURL,
+                              rowIndex: rowIndex),
             name: name,
             bundleIdentifier: bundleId,
             version: versionString ?? "",
@@ -394,6 +397,20 @@ enum ESignParser {
             versions: versions
         )
         return app
+    }
+
+    /// Stable, unique identifier: bundle id (+version) when present, otherwise the
+    /// download URL, otherwise name/version/index. Duplicate ids make SwiftUI drop
+    /// rows silently, which looks like a wrong app count.
+    static func appIdentifier(bundleIdentifier: String, name: String, version: String,
+                              downloadURL: URL?, rowIndex: Int) -> String {
+        if !bundleIdentifier.isEmpty {
+            return version.isEmpty ? bundleIdentifier : "\(bundleIdentifier)|\(version)"
+        }
+        if let downloadURL, !downloadURL.absoluteString.isEmpty {
+            return downloadURL.absoluteString
+        }
+        return "\(name)|\(version)|\(rowIndex)"
     }
 
     /// Builds the version history list. Falls back to a single synthetic entry
