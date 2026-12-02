@@ -74,14 +74,14 @@ struct ESignSourceCardView: View {
             if let error = entry.error {
                 errorBlock(error)
             } else if isBrowsable, entry.isExpanded || isSearching {
-                appList
-            } else if isBrowsable, entry.isLoading {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("lc.sources.loading_apps".loc)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                if entry.source == nil {
+                    // Nothing to show yet: a skeleton keeps the card shape stable.
+                    ESignSourceSkeleton()
+                } else {
+                    appList
                 }
+            } else if isBrowsable, entry.isLoading, entry.source == nil {
+                ESignSourceSkeleton()
             }
         }
         .onChange(of: entry.isExpanded) { expanded in
@@ -196,10 +196,8 @@ struct ESignSourceCardView: View {
             // The overflow menu (refresh / unlock / sort / edit / export / delete) must
             // stay reachable while the catalog is loading: a 20k entry source spends a
             // long time in this state, and swapping the menu for a spinner left the
-            // user with no way to sort or refresh.
-            if entry.isLoading {
-                ProgressView().controlSize(.small)
-            }
+            // user with no way to sort or refresh. The loading state itself is shown by
+            // the skeleton rows below, not by a spinner here.
             Menu {
                     Button(action: onRefresh) {
                         Label("lc.sources.refresh".loc, systemImage: "arrow.clockwise")
@@ -1000,6 +998,66 @@ struct ESignSegmentedControl<Item: Hashable & Identifiable>: View {
         .padding(3)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .fill(Color.primary.opacity(0.05)))
+    }
+}
+
+// MARK: - Skeleton
+
+/// Placeholder rows shown while a source is still being parsed. A 20k entry catalog
+/// takes a while; a skeleton keeps the card shape stable and shows what is coming
+/// instead of stacking spinners all over the screen.
+struct ESignSourceSkeleton: View {
+    var rowCount: Int = 4
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(0..<rowCount, id: \.self) { index in
+                ESignSkeletonRow(strength: index.isMultiple(of: 2) ? 1.0 : 0.75)
+            }
+        }
+        .accessibilityLabel("lc.sources.loading_apps".loc)
+    }
+}
+
+struct ESignSkeletonRow: View {
+    var strength: Double = 1.0
+
+    @State private var dim = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(Color.primary.opacity(0.10))
+                .frame(width: 50, height: 50)
+
+            VStack(alignment: .leading, spacing: 7) {
+                bar(width: 132, height: 12)
+                bar(width: 88, height: 9)
+                HStack(spacing: 6) {
+                    bar(width: 44, height: 13, radius: 7)
+                    bar(width: 52, height: 13, radius: 7)
+                    bar(width: 64, height: 13, radius: 7)
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .fill(Color.primary.opacity(0.10))
+                .frame(width: 76, height: 29)
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(Color(uiColor: UIColor.secondarySystemBackground)))
+        .opacity(dim ? strength * 0.55 : strength)
+        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: dim)
+        .onAppear { dim = true }
+    }
+
+    private func bar(width: CGFloat, height: CGFloat, radius: CGFloat = 4) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(Color.primary.opacity(0.10))
+            .frame(width: width, height: height)
     }
 }
 
