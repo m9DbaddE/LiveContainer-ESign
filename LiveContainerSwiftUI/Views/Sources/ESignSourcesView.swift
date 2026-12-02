@@ -163,6 +163,8 @@ struct ESignSourcesView: View {
             ESignDownloadManager.shared.onCompleted = { url in
                 notifyInstall(url)
             }
+            // Rows mark apps that are already installed (reference state symbol).
+            store.updateInstalledBundleIDs(sharedModel.apps.map { $0.bundleIdentifier })
             if sharedModel.selectedTab == .sources {
                 store.loadIfNeeded()
             }

@@ -30417,6 +30417,22 @@
         }
       }
     },
+    "lc.sources.installed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安装"
+          }
+        }
+      }
+    },
     "lc.sources.invalid_url": {
       "localizations": {
         "en": {

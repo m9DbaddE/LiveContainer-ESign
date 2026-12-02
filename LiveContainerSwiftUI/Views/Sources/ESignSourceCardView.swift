@@ -563,7 +563,9 @@ struct ESignSourceCardView: View {
                         onDetail: { onSelectApp(app) },
                         onPause: { ESignDownloadManager.shared.pause(app.id) },
                         onResume: { ESignDownloadManager.shared.resume(app.id) },
-                        onCancel: { ESignDownloadManager.shared.cancel(app.id) }
+                        onCancel: { ESignDownloadManager.shared.cancel(app.id) },
+                        isInstalled: !app.bundleIdentifier.isEmpty
+                            && store.installedBundleIDs.contains(app.bundleIdentifier)
                     )
                         .onTapGesture { onSelectApp(app) }
                 }
@@ -722,6 +724,8 @@ struct ESignAppRowView: View {
     var onPause: () -> Void = {}
     var onResume: () -> Void = {}
     var onCancel: () -> Void = {}
+    /// Reference row state: `checkmark.circle.fill` when this bundle id is installed.
+    var isInstalled: Bool = false
 
     /// Only the visible rows subscribe, so progress updates do not redraw the whole
     /// card (and never the whole catalog).
@@ -743,6 +747,13 @@ struct ESignAppRowView: View {
                             .font(.caption)
                             .foregroundStyle(.orange)
                         ESignBadge(text: "lc.sources.locked".loc, color: .orange)
+                    }
+                    if isInstalled {
+                        // Reference `SourceAppRow` state symbol for an installed app.
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                            .accessibilityLabel("lc.sources.installed".loc)
                     }
                     if app.isPaid {
                         ESignBadge(text: (app.isPaidBySource ? "lc.sources.filter_paid_section" : "lc.sources.filter_paid").loc,

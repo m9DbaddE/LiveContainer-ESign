@@ -117,6 +117,16 @@ final class ESignSourcesStore: ObservableObject {
     /// selecting sources on the list itself, not only inside the manage sheet.
     @Published var isSelectingSources = false
     @Published var selectedSourceIDs: Set<String> = []
+    /// Bundle identifiers already installed in LiveContainer. Reference rows show
+    /// `checkmark.circle.fill` for those (`SourceAppRow` state symbols).
+    @Published var installedBundleIDs: Set<String> = []
+
+    func updateInstalledBundleIDs(_ ids: [String]) {
+        let next = Set(ids.filter { !$0.isEmpty })
+        if next != installedBundleIDs {
+            installedBundleIDs = next
+        }
+    }
     /// Transient feedback for the sources screen (`sources.refreshed` etc.).
     @Published var notice: String?
     /// 0...1 progress of the running batch (reference: `catalog.batchOperation.progress`).
