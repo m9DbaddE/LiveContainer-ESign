@@ -62,7 +62,7 @@ struct ESignAppDetailView: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 14) {
-            ESignRemoteIcon(url: app.iconURL, size: 88, cornerRadius: 20)
+            ESignRemoteIcon(url: app.iconURL, fallbackName: app.name, identity: app.bundleIdentifier, size: 88, cornerRadius: 20)
             VStack(alignment: .leading, spacing: 6) {
                 Text(app.name)
                     .font(.title2).bold()

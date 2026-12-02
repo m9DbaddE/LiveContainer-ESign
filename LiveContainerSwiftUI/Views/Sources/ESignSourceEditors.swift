@@ -425,7 +425,7 @@ struct ESignManageSourcesSheet: View {
         HStack(spacing: 10) {
             Image(systemName: selection.contains(entry.id) ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(selection.contains(entry.id) ? Color.accentColor : Color.secondary)
-            ESignRemoteIcon(url: entry.iconURL, size: 32, cornerRadius: 8)
+            ESignRemoteIcon(url: entry.iconURL, fallbackName: entry.displayName, identity: entry.stored.url, size: 32, cornerRadius: 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.displayName)
                     .font(.subheadline).bold()

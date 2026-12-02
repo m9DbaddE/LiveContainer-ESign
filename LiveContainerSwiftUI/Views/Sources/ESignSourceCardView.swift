@@ -123,7 +123,7 @@ struct ESignSourceCardView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(width: 12)
-                    ESignRemoteIcon(url: entry.iconURL, fallbackName: entry.displayName, size: 38, cornerRadius: 9)
+                    ESignRemoteIcon(url: entry.iconURL, fallbackName: entry.displayName, identity: entry.stored.url, size: 38, cornerRadius: 9)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.displayName)
                             .font(.system(.title3).bold())
@@ -354,7 +354,7 @@ struct ESignSourceCardView: View {
     private func newsRow(_ item: ESignNews) -> some View {
         HStack(alignment: .top, spacing: 8) {
             if item.imageURL != nil {
-                ESignRemoteIcon(url: item.imageURL, fallbackName: item.title ?? "", size: 34, cornerRadius: 8)
+                ESignRemoteIcon(url: item.imageURL, fallbackName: item.title ?? "", identity: item.id, size: 34, cornerRadius: 8)
             }
             VStack(alignment: .leading, spacing: 3) {
                 if let title = item.title?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -587,6 +587,10 @@ struct ESignChip: View {
 struct ESignRemoteIcon: View {
     let url: URL?
     var fallbackName: String = ""
+    /// Source / bundle identity for the generated tile. Reference
+    /// `SourceRowIconPresentation` keys artwork by `sourceURL`, so two entries with the
+    /// same display name must not end up with the same placeholder colour.
+    var identity: String = ""
     var size: CGFloat = 60
     var cornerRadius: CGFloat = 12
 
@@ -618,7 +622,8 @@ struct ESignRemoteIcon: View {
     /// the reference client's generated artwork.
     private var placeholder: some View {
         let letter = Self.initial(for: fallbackName)
-        let colors = Self.gradient(for: fallbackName.isEmpty ? "LiveContainer" : fallbackName)
+        let seed = identity.isEmpty ? fallbackName : "\(fallbackName)#\(identity)"
+        let colors = Self.gradient(for: seed.isEmpty ? "LiveContainer" : seed)
         return ZStack {
             LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(letter)
@@ -664,7 +669,7 @@ struct ESignAppRowView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            ESignRemoteIcon(url: app.iconURL, fallbackName: app.name, size: 58, cornerRadius: 13)
+            ESignRemoteIcon(url: app.iconURL, fallbackName: app.name, identity: app.bundleIdentifier, size: 58, cornerRadius: 13)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
