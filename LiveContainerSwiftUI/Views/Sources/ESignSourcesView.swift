@@ -164,61 +164,64 @@ struct ESignSourcesView: View {
 
     // MARK: - Content
 
+    private static let topAnchorID = "sources-top"
+
     private var content: some View {
-        ScrollView {
-            LazyVStack(spacing: 16) {
-                if store.entries.isEmpty {
-                    emptyState
-                } else {
-                    summaryChips
-                    if store.entries.allSatisfy({ $0.source == nil && $0.error != nil }) {
-                        // Reference `SourceListContentView.onRetry`: an entirely failed
-                        // list still offers a retry.
-                        Button {
-                            Task { await store.refreshAllSources() }
-                        } label: {
-                            Label("lc.sources.refresh_all".loc, systemImage: "arrow.clockwise")
-                                .font(.footnote)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 16) {
+                    Color.clear.frame(height: 1).id(Self.topAnchorID)
+                    if store.entries.isEmpty {
+                        emptyState
+                    } else {
+                        summaryChips(proxy)
+                        if store.entries.allSatisfy({ $0.source == nil && $0.error != nil }) {
+                            // Reference `SourceListContentView.onRetry`: an entirely failed
+                            // list still offers a retry.
+                            Button {
+                                Task { await store.refreshAllSources() }
+                            } label: {
+                                Label("lc.sources.refresh_all".loc, systemImage: "arrow.clockwise.circle")
+                                    .font(.footnote)
+                            }
+                            .buttonStyle(.bordered)
                         }
-                        .buttonStyle(.bordered)
-                    }
-                    if store.isRefreshingAll {
-                        refreshProgressCard
-                    } else if store.lastRefreshFailureCount > 0 {
-                        partialFailureBanner
-                    }
-                    ForEach(store.entries) { entry in
-                        ESignSourceCardView(
-                            store: store,
-                            entry: entry,
-                            onRefresh: { Task { await store.refreshSource(id: entry.id) } },
-                            onEdit: { editingEntry = entry },
-                            onUnlock: { requestUnlock(entry) },
-                            onRemove: { pendingRemoval = entry },
-                            onInstall: { app in install(app: app) },
-                            onSelectApp: { app in detailApp = app },
-                            onToggleExpand: { store.toggleExpanded(entry.id) },
-                            onLoadMore: { store.loadMore(for: entry.id) }
-                        )
-                        .padding(.horizontal)
+                        if store.isRefreshingAll {
+                            refreshProgressCard
+                        } else if store.lastRefreshFailureCount > 0 {
+                            partialFailureBanner
+                        }
+                        ForEach(store.entries) { entry in
+                            ESignSourceCardView(
+                                store: store,
+                                entry: entry,
+                                onRefresh: { Task { await store.refreshSource(id: entry.id) } },
+                                onEdit: { editingEntry = entry },
+                                onUnlock: { requestUnlock(entry) },
+                                onRemove: { pendingRemoval = entry },
+                                onInstall: { app in install(app: app) },
+                                onSelectApp: { app in detailApp = app },
+                                onToggleExpand: { store.toggleExpanded(entry.id) },
+                                onLoadMore: { store.loadMore(for: entry.id) }
+                            )
+                            .padding(.horizontal)
+                        }
                     }
                 }
+                .padding(.vertical)
             }
-            .padding(.vertical)
         }
     }
 
     private var emptyState: some View {
+        // Reference `sourcesAreEmpty` renders the empty title and the add action; the
+        // extra hint line was a local addition.
         VStack(spacing: 12) {
             Image(systemName: "books.vertical")
                 .font(.system(size: 44))
                 .foregroundStyle(.secondary)
             Text("lc.sources.empty".loc)
                 .font(.headline)
-            Text("lc.sources.empty_hint".loc)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
             Button {
                 showingAddSheet = true
             } label: {
@@ -233,7 +236,10 @@ struct ESignSourcesView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var summaryChips: some View {
+    private func summaryChips(_ proxy: ScrollViewProxy) -> some View {
+        // Only the two page level totals live here; per source facts belong to the
+        // card chips (reference `SourceMetadataChips`), and browse-all is one of the
+        // fixed actions at the bottom.
         HStack(spacing: 10) {
             ESignStatChip(title: "lc.sources.sources_count".loc,
                           value: "\(store.entries.count)",
@@ -242,13 +248,18 @@ struct ESignSourcesView: View {
                           value: "\(store.totalAppCount)",
                           symbol: "square.stack.3d.up")
             Spacer()
+            // Reference `scrollToTopRequest`: jumping back to the first row.
             Button {
-                showingBrowseAll = true
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(Self.topAnchorID, anchor: .top)
+                }
             } label: {
-                Label("lc.sources.browse_all_apps".loc, systemImage: "magnifyingglass")
+                Image(systemName: "arrow.up.to.line")
                     .font(.footnote)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("lc.sources.scroll_to_top".loc)
         }
         .padding(.horizontal)
     }
@@ -257,7 +268,7 @@ struct ESignSourcesView: View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
-            Text("lc.sources.partial_results".loc)
+            Text("lc.sources.refresh_all_partial".loc)
                 .font(.caption)
             Spacer()
             Button {
@@ -351,15 +362,14 @@ struct ESignSourcesView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            if store.isRefreshingAll {
-                ProgressView()
-            } else {
-                Button {
-                    Task { await store.refreshAllSources() }
-                } label: {
-                    Label("lc.sources.refresh_all".loc, systemImage: "arrow.clockwise")
-                }
+            // Reference keeps the button in place and disables it while refreshing
+            // (isRefreshDisabled) instead of swapping it for a spinner.
+            Button {
+                Task { await store.refreshAllSources() }
+            } label: {
+                Label("lc.sources.refresh_all".loc, systemImage: "arrow.clockwise.circle")
             }
+            .disabled(store.isRefreshingAll || store.entries.isEmpty)
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
@@ -376,7 +386,7 @@ struct ESignSourcesView: View {
                 Button {
                     showingSortSheet = true
                 } label: {
-                    Label("lc.sources.sort".loc, systemImage: "arrow.up.arrow.down")
+                    Label("lc.sources.sort".loc, systemImage: "arrow.up.arrow.down.circle")
                 }
                 Button {
                     showingFilterSheet = true
@@ -386,7 +396,7 @@ struct ESignSourcesView: View {
                 Button {
                     showingBrowseAll = true
                 } label: {
-                    Label("lc.sources.browse_all_apps".loc, systemImage: "square.grid.2x2")
+                    Label("lc.sources.browse_all_apps".loc, systemImage: "square.grid.2x2.fill")
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")

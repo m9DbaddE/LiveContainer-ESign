@@ -31939,6 +31939,22 @@
         }
       }
     },
+    "lc.sources.scroll_to_top": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scroll to top"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到顶部"
+          }
+        }
+      }
+    },
     "lc.sources.search_all_apps": {
       "localizations": {
         "en": {
