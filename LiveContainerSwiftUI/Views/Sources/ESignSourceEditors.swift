@@ -680,15 +680,16 @@ struct ESignAllSourcesAppsView: View {
             .searchable(text: $store.searchQuery, prompt: Text("lc.sources.search_all_apps".loc))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("lc.common.close".loc) { isPresented = false }
+                    // Reference `catalog.sheet.done`: the merged list closes with Done.
+                    Button("lc.common.done".loc) { isPresented = false }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        ForEach(ESignSortMode.allCases) { mode in
+                        ForEach(Self.aggregateSortModes) { mode in
                             Button(mode.titleKey.loc) { store.sortMode = mode }
                         }
                     } label: {
-                        Image(systemName: "arrow.up.arrow.down")
+                        Image(systemName: "arrow.up.arrow.down.circle")
                     }
                 }
             }

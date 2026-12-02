@@ -342,6 +342,9 @@ struct ESignSourcesView: View {
         .background(RoundedRectangle(cornerRadius: 14)
             .fill(Color(uiColor: UIColor.secondarySystemBackground)))
         .padding(.horizontal)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue("\(done)/\(total)")
+        .accessibilityHint("lc.sources.refresh_all_hint".loc)
     }
 
     // MARK: - Batch selection
