@@ -580,8 +580,17 @@ struct ESignAllSourcesAppsView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(visible) { app in
-                            ESignAppRowView(app: app, onInstall: { onInstall(app) })
-                                .onTapGesture { detailApp = app }
+                            VStack(alignment: .leading, spacing: 2) {
+                                ESignAppRowView(app: app, onInstall: { onInstall(app) })
+                                // Reference `SourceAppFactRow.sourceName`: in the merged
+                                // list every row states which source it came from.
+                                Text(app.sourceIdentifier)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .padding(.leading, 8)
+                            }
+                            .onTapGesture { detailApp = app }
                         }
                         Text("lc.sources.showing_count %@ %@".localizeWithFormat("\(visible.count)", "\(apps.count)"))
                             .font(.caption2)
