@@ -375,9 +375,13 @@ struct ESignScreenshotView: View {
                     }
                 }
             default:
+                // Placeholder block instead of a spinner, matching the source list
+                // skeletons.
                 ZStack {
                     Color(uiColor: UIColor.tertiarySystemFill)
-                    ProgressView()
+                    Image(systemName: "photo")
+                        .font(.system(size: 22))
+                        .foregroundStyle(.secondary.opacity(0.5))
                 }
             }
         }

@@ -314,20 +314,18 @@ struct ESignSourcesView: View {
     }
 
     /// Batch refresh progress with a cancel action, mirroring the reference
-    /// `SourceRefreshProgressCard` (`catalog.batchOperation.progress` / `.cancel`).
+    /// `SourceRefreshProgressCard`. No spinner and no "refreshing…" label: the count
+    /// and the bar are the whole state.
     private var refreshProgressCard: some View {
         let total = max(store.entries.count, 1)
         let fraction = min(max(store.refreshAllProgress, 0), 1)
         let done = Int((fraction * Double(total)).rounded())
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                ProgressView().controlSize(.mini)
-                Text("lc.sources.refresh_progress".loc)
-                    .font(.caption)
-                Spacer()
                 Text("\(done)/\(total)")
-                    .font(.caption2)
+                    .font(.caption.bold())
                     .foregroundStyle(.secondary)
+                Spacer()
                 Button {
                     store.cancelRefreshAll()
                 } label: {

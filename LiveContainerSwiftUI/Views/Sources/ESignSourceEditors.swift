@@ -543,13 +543,10 @@ struct ESignAllSourcesAppsView: View {
         let loadingCount = store.entries.filter { $0.isLoading }.count
         let errorCount = store.entries.filter { $0.error != nil }.count
         if loadingCount > 0 {
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.mini)
-                Text("lc.sources.loading_apps".loc)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-            }
+            // Same treatment as the source cards: skeleton rows instead of a spinner
+            // next to a "loading…" label.
+            ESignSkeletonRow(strength: 0.9, showsBackground: false)
+            ESignSkeletonRow(strength: 0.7, showsBackground: false)
         } else if errorCount > 0 {
             HStack(spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -657,15 +654,13 @@ struct ESignAllSourcesAppsView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                         if visibleCount < apps.count {
-                            HStack {
-                                Spacer()
-                                ProgressView().controlSize(.small)
-                                Spacer()
-                            }
-                            .frame(height: 32)
-                            .onAppear {
-                                visibleCount = min(visibleCount + ESignSourcesStore.pageSize, apps.count)
-                            }
+                            // Auto-extend the window; a skeleton row hints at more
+                            // content instead of spinning.
+                            ESignSkeletonRow(strength: 0.6, showsBackground: false)
+                                .frame(height: 52)
+                                .onAppear {
+                                    visibleCount = min(visibleCount + ESignSourcesStore.pageSize, apps.count)
+                                }
                         }
                     }
                 } header: {

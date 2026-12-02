@@ -68,7 +68,8 @@ struct ESignSourceCardView: View {
             if isBrowsable, showsPriceFilter {
                 priceChips
             }
-            if let progress = entry.refreshProgress {
+            if let progress = entry.refreshProgress,
+               entry.unlockState == .unlocking || entry.unlockState == .restoring {
                 refreshProgress(progress)
             }
             if let error = entry.error {
@@ -489,14 +490,12 @@ struct ESignSourceCardView: View {
     }
 
     private func refreshProgress(_ value: Double) -> some View {
+        // Only unlock operations keep this strip: they need a label ("unlocking…").
+        // A plain catalog load shows the skeleton rows instead of a second spinner.
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                ProgressView()
-                    .controlSize(.mini)
-                Text(progressLabel)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
+            Text(progressLabel)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             ProgressView(value: min(max(value, 0), 1))
         }
     }
@@ -619,7 +618,7 @@ struct ESignSourceCardView: View {
                     // every page so onAppear fires again for the next page.
                     Button(action: onLoadMore) {
                         HStack(spacing: 6) {
-                            ProgressView().controlSize(.small)
+                            Image(systemName: "arrow.down.circle")
                             Text("lc.sources.load_more".loc)
                             Text("(+\(min(ESignSourcesStore.pageSize, items.count - visibleCount)))")
                                 .font(.caption2)
@@ -1021,6 +1020,8 @@ struct ESignSourceSkeleton: View {
 
 struct ESignSkeletonRow: View {
     var strength: Double = 1.0
+    /// Inside a List the row already sits on a card, so the extra background is off.
+    var showsBackground: Bool = true
 
     @State private var dim = false
 
@@ -1047,8 +1048,12 @@ struct ESignSkeletonRow: View {
                 .frame(width: 76, height: 29)
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(Color(uiColor: UIColor.secondarySystemBackground)))
+        .background {
+            if showsBackground {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(uiColor: UIColor.secondarySystemBackground))
+            }
+        }
         .opacity(dim ? strength * 0.55 : strength)
         .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: dim)
         .onAppear { dim = true }
