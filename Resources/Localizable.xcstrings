@@ -29477,6 +29477,22 @@
         }
       }
     },
+    "lc.sources.err_no_safe_public %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only private or reserved addresses were found for %@. Use a public host or allow local networks."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只为 %@ 解析到私有或保留地址。请改用公网地址，或允许访问本地网络。"
+          }
+        }
+      }
+    },
     "lc.sources.err_parse_failed": {
       "localizations": {
         "en": {

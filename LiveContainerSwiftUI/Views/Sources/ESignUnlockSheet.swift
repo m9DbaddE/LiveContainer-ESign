@@ -21,8 +21,7 @@ struct ESignUnlockSheet: View {
     /// `SourceAppsSheet.UnlockOperation { code, restore }` and shows a different
     /// progress overlay text for each.
     @State private var operation: Operation?
-    @State private var errorMessage: String?
-    @State private var successMessage: String?
+    @State private var dialogStatus: ESignUnlockDialogStatus?
     @FocusState private var focus: Field?
 
     private enum Field { case udid, code }
@@ -130,7 +129,7 @@ struct ESignUnlockSheet: View {
                                 store.clearUnlock(urlString: urlString)
                             }
                             code = ""
-                            successMessage = nil
+                            dialogStatus = nil
                         } label: {
                             Text("lc.sources.clear_unlock".loc)
                                 .frame(maxWidth: .infinity)
@@ -163,24 +162,17 @@ struct ESignUnlockSheet: View {
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .alert("lc.common.error".loc, isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } })
-        ) {
-            Button("lc.common.ok".loc, role: .cancel) { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "")
-        }
-        .alert("lc.sources.unlocked".loc, isPresented: Binding(
-            get: { successMessage != nil },
-            set: { if !$0 { successMessage = nil } })
+        .alert(dialogStatus?.title ?? "", isPresented: Binding(
+            get: { dialogStatus != nil },
+            set: { if !$0 { dialogStatus = nil } })
         ) {
             Button("lc.common.ok".loc, role: .cancel) {
-                successMessage = nil
-                isPresented = false
+                let succeeded = dialogStatus?.title == "lc.sources.unlocked".loc
+                dialogStatus = nil
+                if succeeded { isPresented = false }
             }
         } message: {
-            Text(successMessage ?? "")
+            Text(dialogStatus?.message ?? "")
         }
     }
 
@@ -196,10 +188,11 @@ struct ESignUnlockSheet: View {
         operation = .code
         defer { operation = nil }
         if let error = await store.unlockSource(id: entryID, code: code) {
-            errorMessage = error
+            dialogStatus = ESignUnlockDialogStatus(title: "lc.sources.unlock_failed".loc, message: error)
             return
         }
-        successMessage = "lc.sources.unlocked".loc
+        dialogStatus = ESignUnlockDialogStatus(title: "lc.sources.unlocked".loc,
+                                               message: "lc.sources.unlocked".loc)
     }
 
     private func restore() async {
@@ -207,9 +200,10 @@ struct ESignUnlockSheet: View {
         operation = .restore
         defer { operation = nil }
         if let error = await store.restoreUnlock(id: entryID) {
-            errorMessage = error
+            dialogStatus = ESignUnlockDialogStatus(title: "lc.sources.restore_unlock_failed".loc, message: error)
             return
         }
-        successMessage = "lc.sources.restore_unlocked".loc
+        dialogStatus = ESignUnlockDialogStatus(title: "lc.sources.unlocked".loc,
+                                               message: "lc.sources.restore_unlocked".loc)
     }
 }

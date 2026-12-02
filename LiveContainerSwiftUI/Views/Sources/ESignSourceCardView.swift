@@ -26,6 +26,7 @@ struct ESignSourceCardView: View {
 
     @State private var announcementExpanded = false
     @State private var showsAllNews = false
+    @State private var didRequestInitialUnlock = false
 
     private var apps: [ESignApp] {
         store.sortedApps(for: entry)
@@ -68,6 +69,13 @@ struct ESignSourceCardView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+        .onChange(of: entry.isExpanded) { expanded in
+            // Reference: `opensUnlockWhenReady` + `__hasPresentedInitialUnlock` -
+            // opening a source that still needs an unlock asks for it once.
+            guard expanded, entry.needsUnlock, !didRequestInitialUnlock else { return }
+            didRequestInitialUnlock = true
+            onUnlock()
         }
     }
 

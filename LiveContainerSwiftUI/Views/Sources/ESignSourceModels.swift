@@ -317,6 +317,13 @@ struct ESignSource: Identifiable, Hashable, Sendable {
 
 // MARK: - Unlock state
 
+/// Title + message pair of the unlock dialog, mirroring the reference
+/// `SourceUnlockDialogStatus` so success and failure share one presentation.
+struct ESignUnlockDialogStatus: Equatable, Sendable {
+    var title: String
+    var message: String
+}
+
 /// Persisted unlock state of one source.
 struct ESignUnlockRecord: Codable, Hashable, Sendable {
     var code: String?
@@ -346,6 +353,8 @@ enum ESignSourceError: LocalizedError, Equatable {
     case encryptedPayload(String)
     case atsBlocked(String)
     case fakeIP(String)
+    /// Reference `SourceNetworkBoundaryError.noSafePublicAddresses`.
+    case noSafePublicAddress(String)
     case locked
     case unlockRequired
     case unlockDeviceUDIDRequired
@@ -369,6 +378,7 @@ enum ESignSourceError: LocalizedError, Equatable {
         case .encryptedPayload: return "lc.sources.err_encrypted_payload %@"
         case .atsBlocked: return "lc.sources.err_ats_blocked %@"
         case .fakeIP: return "lc.sources.err_vpn_fake_ip %@"
+        case .noSafePublicAddress: return "lc.sources.err_no_safe_public %@"
         case .locked: return "lc.sources.locked"
         case .unlockRequired: return "lc.sources.unlock_device_udid_required"
         case .unlockDeviceUDIDRequired: return "lc.sources.unlock_device_udid_required"
@@ -387,7 +397,7 @@ enum ESignSourceError: LocalizedError, Equatable {
     var isTransportFailure: Bool {
         switch self {
         case .networkFailed, .timeout, .httpStatus, .serverApplication, .payloadTooLarge,
-             .atsBlocked, .unsupportedAddress, .invalidAddress, .fakeIP, .unexpected:
+             .atsBlocked, .unsupportedAddress, .invalidAddress, .fakeIP, .noSafePublicAddress, .unexpected:
             return true
         default:
             return false
@@ -416,6 +426,8 @@ enum ESignSourceError: LocalizedError, Equatable {
             return "lc.sources.err_ats_blocked %@".localizeWithFormat(host)
         case .fakeIP(let host):
             return "lc.sources.err_vpn_fake_ip %@".localizeWithFormat(host)
+        case .noSafePublicAddress(let host):
+            return "lc.sources.err_no_safe_public %@".localizeWithFormat(host)
         case .locked:
             return "lc.sources.locked".loc
         case .unlockRequired, .unlockDeviceUDIDRequired:

@@ -25,6 +25,16 @@ struct ESignRequestOption: Sendable {
     /// Overall budget for the unlock dance (probe + restore + redeem + re-read).
     /// The reference tracks this with a dedicated unlock timeout task.
     var unlockTimeout: TimeInterval = 45
+    /// Reference `SourceURLPolicy.NetworkTransitionPolicy`. Defaults to allowing
+    /// local addresses because a self hosted ESign server on the LAN is a normal
+    /// setup for this app; the strict mode is opt-in.
+    var transitionPolicy: ESignNetworkTransitionPolicy = .explicitLocalNetwork
+}
+
+/// Mirrors `SourceURLPolicy.NetworkTransitionPolicy`.
+enum ESignNetworkTransitionPolicy: String, Sendable {
+    case publicInternetOnly
+    case explicitLocalNetwork
 }
 
 struct ESignLoadResult: Sendable {
@@ -150,6 +160,9 @@ enum ESignLoader {
         }
         if isFakeIPHost(host) {
             throw ESignSourceError.fakeIP(host)
+        }
+        if option.transitionPolicy == .publicInternetOnly, isPrivateOrReservedHost(host) {
+            throw ESignSourceError.noSafePublicAddress(host)
         }
 
         let udid = option.deviceIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -460,10 +473,34 @@ enum ESignLoader {
 
     // MARK: - Helpers
 
+    /// Fake-IP pools used by Clash / Surge / Quantumult: `198.18.0.0/15` and the
+    /// `198.51.100.0/24` TEST-NET-2 block. Value based, so every /15 address is
+    /// covered instead of just the two the old string check knew about.
     static func isFakeIPHost(_ host: String) -> Bool {
-        let parts = host.split(separator: ".")
-        guard parts.count == 4 else { return false }
-        guard let first = Int(parts[0]), let second = Int(parts[1]) else { return false }
-        return first == 198 && (second == 18 || second == 19)
+        let parts = host.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4, parts.allSatisfy({ $0 >= 0 && $0 <= 255 }) else { return false }
+        if parts[0] == 198 && (parts[1] == 18 || parts[1] == 19) { return true }
+        if parts[0] == 198 && parts[1] == 51 && parts[2] == 100 { return true }
+        return false
+    }
+
+    /// Loopback / link local / CGNAT / private ranges. Used by the strict
+    /// `publicInternetOnly` transition policy.
+    static func isPrivateOrReservedHost(_ host: String) -> Bool {
+        let parts = host.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4, parts.allSatisfy({ $0 >= 0 && $0 <= 255 }) else {
+            let lowered = host.lowercased()
+            return lowered == "::1" || lowered.hasPrefix("fc") || lowered.hasPrefix("fd")
+                || lowered.hasPrefix("fe80")
+        }
+        switch parts[0] {
+        case 0, 10, 127: return true
+        case 100: return (64...127).contains(parts[1])
+        case 169: return parts[1] == 254
+        case 172: return (16...31).contains(parts[1])
+        case 192: return parts[1] == 168
+        case 224...255: return true
+        default: return false
+        }
     }
 }

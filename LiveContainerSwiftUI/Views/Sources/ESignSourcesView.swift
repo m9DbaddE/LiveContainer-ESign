@@ -24,6 +24,9 @@ struct ESignSourcesView: View {
     @State private var showingSortSheet = false
     @State private var showingManage = false
     @State private var showingDeviceSheet = false
+    /// Reference: `__showDeviceUDIDPrerequisite` + `__resumesUnlockAfterDeviceUDID`.
+    /// Unlocking without a device UDID first opens the UDID editor, then resumes.
+    @State private var pendingUnlockAfterUDID: ESignSourcesStore.Entry?
     @State private var pendingRemoval: ESignSourcesStore.Entry?
     @State private var errorMessage: String?
     @State private var showingBrowseAll = false
@@ -98,17 +101,24 @@ struct ESignSourcesView: View {
             set: { if !$0 { installNotice = nil } })
         ) {
             Button("lc.sources.unlock".loc) {
-                if let app = installNotice {
-                    let entry = store.entries.first { candidate in
-                        candidate.source?.apps.contains { $0.id == app.id } ?? false
-                    }
-                    unlockEntry = entry
+                if let app = installNotice,
+                   let entry = store.entries.first(where: { candidate in
+                       candidate.source?.apps.contains { $0.id == app.id } ?? false
+                   }) {
+                    requestUnlock(entry)
                 }
                 installNotice = nil
             }
             Button("lc.common.cancel".loc, role: .cancel) { installNotice = nil }
         } message: {
             Text("lc.sources.unlockRequiredForApp".loc)
+        }
+        .onChange(of: showingDeviceSheet) { presented in
+            guard !presented, let entry = pendingUnlockAfterUDID else { return }
+            pendingUnlockAfterUDID = nil
+            // Only resume when the user actually filled something in.
+            guard !store.deviceUDID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            unlockEntry = entry
         }
         .onAppear {
             if sharedModel.selectedTab == .sources {
@@ -153,7 +163,7 @@ struct ESignSourcesView: View {
                             entry: entry,
                             onRefresh: { Task { await store.refreshSource(id: entry.id) } },
                             onEdit: { editingEntry = entry },
-                            onUnlock: { unlockEntry = entry },
+                            onUnlock: { requestUnlock(entry) },
                             onRemove: { pendingRemoval = entry },
                             onInstall: { app in install(app: app) },
                             onSelectApp: { app in detailApp = app },
@@ -362,6 +372,17 @@ struct ESignSourcesView: View {
     }
 
     // MARK: - Actions
+
+    /// Opens the unlock flow, first asking for the device UDID when it is still
+    /// empty (reference: `__showDeviceUDIDPrerequisite`).
+    private func requestUnlock(_ entry: ESignSourcesStore.Entry) {
+        if store.deviceUDID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            pendingUnlockAfterUDID = entry
+            showingDeviceSheet = true
+        } else {
+            unlockEntry = entry
+        }
+    }
 
     private func install(app: ESignApp) {
         guard let url = app.downloadURL else {
