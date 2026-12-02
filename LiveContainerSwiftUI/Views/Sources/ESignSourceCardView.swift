@@ -673,14 +673,26 @@ struct ESignAppRowView: View {
                     if app.isPaid {
                         ESignBadge(text: "lc.sources.filter_paid".loc, color: .pink)
                     }
+                    if app.category != .all {
+                        ESignBadge(text: app.category.titleKey.loc, color: .blue)
+                    }
+                    if app.isLanZouCloud {
+                        ESignBadge(text: "lc.sources.lanzou".loc, color: .green)
+                    }
                 }
                 Text(metadataText)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                if let subtitle = app.subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 HStack(spacing: 8) {
-                    if let subtitle = app.subtitle ?? app.developer, !subtitle.isEmpty {
-                        Text(subtitle)
+                    if let developer = app.developer, !developer.isEmpty {
+                        Text(developer)
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)

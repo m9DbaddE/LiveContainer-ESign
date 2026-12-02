@@ -30433,6 +30433,22 @@
         }
       }
     },
+    "lc.sources.lanzou": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LanZou"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝奏云"
+          }
+        }
+      }
+    },
     "lc.sources.load_failed": {
       "localizations": {
         "en": {
