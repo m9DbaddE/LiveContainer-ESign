@@ -17,6 +17,8 @@ struct ESignAppDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
+    /// Reference `__showsAllVersions`.
+    @State private var showsAllVersions = false
 
     var body: some View {
         NavigationView {
@@ -25,6 +27,9 @@ struct ESignAppDetailView: View {
                     header
                     actionRow
                     metadataChips
+                    if let download = app.downloadURL {
+                        downloadLinkBlock(download)
+                    }
                     if app.versions.count > 1 {
                         versionHistory
                     }
@@ -36,7 +41,8 @@ struct ESignAppDetailView: View {
                     }
                     identifierBlock
                     if let permissions = app.permissions, !permissions.isEmpty {
-                        infoBlock(title: "lc.sources.permissions".loc, content: permissions)
+                        infoBlock(title: "lc.sources.permissions".loc, content: permissions,
+                                  symbol: "checkmark.shield")
                     }
                 }
                 .padding()
@@ -76,6 +82,9 @@ struct ESignAppDetailView: View {
                         ESignBadge(text: app.displayVersion, color: Color.accentColor)
                     }
                     if app.isLocked {
+                        Image(systemName: "lock.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.orange)
                         ESignBadge(text: "lc.sources.locked".loc, color: .orange)
                     }
                     if app.isPaid {
@@ -183,11 +192,49 @@ struct ESignAppDetailView: View {
             .fill(Color(uiColor: UIColor.secondarySystemBackground)))
     }
 
+    /// Reference shows the resolved download URL as its own metadata row with a copy
+    /// action (`sources.download_url` + `app_detail.copy_download_link`).
+    private func downloadLinkBlock(_ url: URL) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("lc.sources.download_url".loc)
+                .font(.headline)
+            HStack(spacing: 8) {
+                Text(url.absoluteString)
+                    .font(.system(.caption2, design: .monospaced))
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                Button {
+                    UIPasteboard.general.string = url.absoluteString
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            }
+            .padding(9)
+            .background(RoundedRectangle(cornerRadius: 10)
+                .fill(Color(uiColor: UIColor.secondarySystemBackground)))
+        }
+    }
+
     private var versionHistory: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("lc.sources.version_history".loc)
-                .font(.headline)
-            ForEach(Array(app.versions.prefix(12))) { version in
+            HStack(spacing: 8) {
+                Text("lc.sources.version_history".loc)
+                    .font(.headline)
+                Spacer()
+                if app.versions.count > Self.collapsedVersionCount {
+                    Button(showsAllVersions ? "lc.sources.collapse".loc : "lc.sources.expand".loc) {
+                        withAnimation(.easeInOut(duration: 0.15)) { showsAllVersions.toggle() }
+                    }
+                    .font(.caption)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.tint)
+                }
+            }
+            ForEach(visibleVersions) { version in
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(version.displayVersion.isEmpty ? version.version : version.displayVersion)
@@ -228,19 +275,7 @@ struct ESignAppDetailView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(Array(app.screenshotURLs.enumerated()), id: \.offset) { _, url in
-                        AsyncImage(url: url) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image.resizable().scaledToFill()
-                            default:
-                                ZStack {
-                                    Color(uiColor: UIColor.tertiarySystemFill)
-                                    Image(systemName: "photo").foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .frame(width: 150, height: 280)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        ESignScreenshotView(url: url)
                     }
                 }
             }
@@ -257,9 +292,16 @@ struct ESignAppDetailView: View {
         }
     }
 
-    private func infoBlock(title: String, content: String) -> some View {
+    private func infoBlock(title: String, content: String, symbol: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
+            HStack(spacing: 6) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Text(title).font(.headline)
+            }
             Text(content)
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
@@ -287,9 +329,60 @@ struct ESignAppDetailView: View {
             }
         }
     }
-static var dateFormatter: DateFormatter {
+    private static let collapsedVersionCount = 3
+
+    private var visibleVersions: [ESignAppVersion] {
+        showsAllVersions ? app.versions : Array(app.versions.prefix(Self.collapsedVersionCount))
+    }
+
+    static var dateFormatter: DateFormatter {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
         return formatter
+    }
+}
+
+// MARK: - Screenshot
+
+/// One screenshot with an explicit failure state and retry, mirroring the reference
+/// `SourceScreenshotView{url, index, transitionPolicy, _reduceMotion, __state,
+/// __retryToken}`: a failed load shows `sources.screenshot_retry` instead of a dead
+/// placeholder.
+struct ESignScreenshotView: View {
+    let url: URL
+    var height: CGFloat = 280
+    var width: CGFloat = 150
+
+    @State private var retryToken = 0
+
+    var body: some View {
+        AsyncImage(url: url) { phase in
+            switch phase {
+            case .success(let image):
+                image.resizable().scaledToFill()
+            case .failure:
+                ZStack {
+                    Color(uiColor: UIColor.tertiarySystemFill)
+                    VStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .foregroundStyle(.secondary)
+                        Button("lc.sources.screenshot_retry".loc) {
+                            retryToken += 1
+                        }
+                        .font(.caption2)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.tint)
+                    }
+                }
+            default:
+                ZStack {
+                    Color(uiColor: UIColor.tertiarySystemFill)
+                    ProgressView()
+                }
+            }
+        }
+        .id("\(url.absoluteString)#\(retryToken)")
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }

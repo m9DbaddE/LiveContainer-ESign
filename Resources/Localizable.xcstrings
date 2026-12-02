@@ -30289,6 +30289,22 @@
         }
       }
     },
+    "lc.sources.get_code_hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the page where this source hands out unlock codes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开该软件源发放解锁码的页面。"
+          }
+        }
+      }
+    },
     "lc.sources.import": {
       "localizations": {
         "en": {

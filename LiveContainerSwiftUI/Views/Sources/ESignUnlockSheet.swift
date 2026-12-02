@@ -37,6 +37,11 @@ struct ESignUnlockSheet: View {
         store.entries.first { $0.id == entryID }
     }
 
+    /// Purchase / code page advertised by the source, if any.
+    private var unlockInfoURL: URL? {
+        entry?.source?.payURL
+    }
+
     var body: some View {
         NavigationView {
             Form {
@@ -110,6 +115,23 @@ struct ESignUnlockSheet: View {
                 } footer: {
                     Text("lc.sources.unlock_hint".loc)
                         .font(.caption2)
+                }
+
+                if let infoURL = unlockInfoURL {
+                    Section {
+                        Button {
+                            // Opens the purchase / code page. The sheet stays alive while
+                            // the browser covers it, so the user comes back to the exact
+                            // state they left (reference: `__pendingUnlockBrowserURL`).
+                            UIApplication.shared.open(infoURL)
+                        } label: {
+                            Label("lc.sources.get_code".loc, systemImage: "key")
+                                .frame(maxWidth: .infinity)
+                        }
+                    } footer: {
+                        Text("lc.sources.get_code_hint".loc)
+                            .font(.caption2)
+                    }
                 }
 
                 Section {
