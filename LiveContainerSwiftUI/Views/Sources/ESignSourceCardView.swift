@@ -107,7 +107,7 @@ struct ESignSourceCardView: View {
             Image(systemName: format.symbolName).font(.caption)
             VStack(alignment: .leading, spacing: 3) {
                 if let badgeKey = format.badgeKey {
-                    Text(badgeKey.loc).font(.caption).fontWeight(.bold)
+                    Text(badgeKey.loc).font(.caption.bold())
                 }
                 Text("lc.sources.external_installer_source".loc)
                     .font(.caption2)
@@ -119,7 +119,7 @@ struct ESignSourceCardView: View {
                 Button {
                     UIApplication.shared.open(url)
                 } label: {
-                    Text("lc.sources.open_link".loc).font(.caption2).fontWeight(.bold)
+                    Text("lc.sources.open_link".loc).font(.caption2.bold())
                 }
                 .buttonStyle(.plain)
             }
@@ -175,7 +175,7 @@ struct ESignSourceCardView: View {
             if entry.isExpanded, !isSelecting {
                 Button(action: onToggleExpand) {
                     Text("lc.common.done".loc)
-                        .font(.footnote).fontWeight(.bold)
+                        .font(.footnote.bold())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.tint)
@@ -303,7 +303,7 @@ struct ESignSourceCardView: View {
                 Image(systemName: "megaphone.fill")
                     .font(.caption)
                 Text(announcement.title?.isEmpty == false ? announcement.title! : "lc.sources.announcement".loc)
-                    .font(.caption).fontWeight(.bold)
+                    .font(.caption.bold())
                 Spacer()
                 if let date = announcement.date {
                     Text(Self.dateFormatter.string(from: date))
@@ -320,7 +320,7 @@ struct ESignSourceCardView: View {
                     Text(announcementExpanded ? "lc.sources.collapse".loc : "lc.sources.expand".loc)
                     Image(systemName: announcementExpanded ? "chevron.up" : "chevron.down")
                 }
-                .font(.caption2).fontWeight(.bold)
+                .font(.caption2.bold())
             }
         }
         .foregroundStyle(Color.orange)
@@ -367,7 +367,7 @@ struct ESignSourceCardView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "newspaper.fill").font(.caption2)
                     Text(news.count > 1 ? "lc.sources.news".loc + " (\(news.count))" : "lc.sources.news".loc)
-                        .font(.caption).fontWeight(.bold)
+                        .font(.caption.bold())
                     Spacer(minLength: 0)
                     if news.count > 1 {
                         Image(systemName: showsAllNews ? "chevron.up" : "chevron.down").font(.caption2)
@@ -402,7 +402,7 @@ struct ESignSourceCardView: View {
             VStack(alignment: .leading, spacing: 3) {
                 if let title = item.title?.trimmingCharacters(in: .whitespacesAndNewlines),
                    !title.isEmpty, title != item.caption {
-                    Text(title).font(.caption).fontWeight(.bold)
+                    Text(title).font(.caption.bold())
                 }
                 if let caption = item.caption?.trimmingCharacters(in: .whitespacesAndNewlines),
                    !caption.isEmpty {
@@ -503,7 +503,7 @@ struct ESignSourceCardView: View {
     private func errorBlock(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("lc.sources.section.error".loc)
-                .font(.subheadline).fontWeight(.bold)
+                .font(.subheadline.bold())
             Text(message)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -882,7 +882,7 @@ struct ESignAppRowView: View {
                 if let url = app.downloadURL {
                     Link(destination: url) {
                         Text("lc.sources.open".loc)
-                            .font(.footnote).fontWeight(.bold)
+                            .font(.footnote.bold())
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
@@ -901,7 +901,7 @@ struct ESignAppRowView: View {
     private var fallbackInstallButton: some View {
         Button(action: onInstall) {
             Text(app.downloadURL == nil ? "lc.sources.unlock".loc : "lc.sources.download".loc)
-                .font(.footnote).fontWeight(.bold)
+                .font(.footnote.bold())
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)

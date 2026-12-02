@@ -591,7 +591,7 @@ struct ESignStatChip: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 0) {
-                Text(value).font(.footnote).fontWeight(.bold)
+                Text(value).font(.footnote.bold())
                 Text(title).font(.caption2).foregroundStyle(.secondary)
             }
         }
