@@ -124,7 +124,7 @@ struct ESignAppVersion: Identifiable, Hashable, Sendable {
 
 /// A single app entry of an ESign style source.
 struct ESignApp: Identifiable, Hashable, Sendable {
-    let id: String
+    var id: String
     var name: String
     var bundleIdentifier: String
     var version: String
@@ -149,6 +149,9 @@ struct ESignApp: Identifiable, Hashable, Sendable {
     var category: ESignCategory
     var isPaid: Bool
     var isLocked: Bool
+    /// Mirrors `isLanZouCloud`: the download goes through a LanZou (蓝奏云) share
+    /// page, which cannot be fetched with a plain URLSession request.
+    var isLanZouCloud: Bool = false
     /// URL the user can open to buy / fetch an unlock code for this app.
     var payURL: URL?
     var codeURL: URL?
@@ -189,6 +192,69 @@ struct ESignAnnouncement: Hashable, Sendable {
     var date: Date?
 }
 
+/// One entry of an ESign source `news` array. The reference implementation keeps
+/// these as first class rows (carousel + "show all") instead of flattening them
+/// into the single announcement string, so the structured form is preserved here.
+struct ESignNews: Identifiable, Hashable, Sendable {
+    var id: String
+    var identifier: String?
+    var title: String?
+    var caption: String?
+    var date: Date?
+    var imageURL: URL?
+    var tintColorHex: String?
+    var url: URL?
+    var notify: Bool
+
+    /// Plain text used when the news row has to be rendered as an announcement.
+    var bodyText: String {
+        let caption = caption?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let caption, !caption.isEmpty { return caption }
+        return title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    var announcement: ESignAnnouncement? {
+        let text = bodyText
+        guard !text.isEmpty else { return nil }
+        return ESignAnnouncement(title: title == text ? nil : title, content: text, date: date)
+    }
+}
+
+/// How the payload of a source was recognised. Mirrors the reference split
+/// between plain JSON catalogs, encrypted QNQ payloads, web catalogs and
+/// external installer links.
+enum ESignSourceFormat: String, Hashable, Sendable {
+    case json
+    case qnq
+    case webCatalog
+    case externalInstaller
+
+    /// Web catalogs and external installers carry no downloadable app list, so the
+    /// unlock flow must not run for them.
+    var isBrowsable: Bool {
+        switch self {
+        case .json, .qnq: return true
+        case .webCatalog, .externalInstaller: return false
+        }
+    }
+
+    var badgeKey: String? {
+        switch self {
+        case .json, .qnq: return nil
+        case .webCatalog: return "lc.sources.web_catalog_source"
+        case .externalInstaller: return "lc.sources.external_installer_source"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .json, .qnq: return "shippingbox"
+        case .webCatalog: return "safari"
+        case .externalInstaller: return "arrow.up.forward.app"
+        }
+    }
+}
+
 /// A parsed ESign style source document.
 struct ESignSource: Identifiable, Hashable, Sendable {
     var id: String { url.absoluteString }
@@ -207,6 +273,12 @@ struct ESignSource: Identifiable, Hashable, Sendable {
     /// Purchase / recharge page advertised by the source.
     var payURL: URL?
     var announcement: ESignAnnouncement?
+    /// Structured `news` entries, in source order. Empty for plain ESign sources
+    /// that only carry the flat `message` field.
+    var news: [ESignNews] = []
+    /// Detected payload shape. `webCatalog` / `externalInstaller` sources render a
+    /// badge instead of an app list.
+    var format: ESignSourceFormat = .json
     var apps: [ESignApp]
     /// Precomputed during parsing: walking `apps` on every SwiftUI body pass is
     /// far too expensive for catalogs with tens of thousands of entries.
@@ -306,6 +378,19 @@ enum ESignSourceError: LocalizedError, Equatable {
         case .unlockTimeout: return "lc.sources.unlock_timeout"
         case .unlockNoDownloads: return "lc.sources.unlock_no_downloads"
         case .unexpected: return "lc.sources.err_unexpected"
+        }
+    }
+
+    /// Transport level failures: the source could not be read at all. Callers use
+    /// this to decide whether a failed restore attempt should be surfaced instead
+    /// of silently falling through to "not unlocked yet".
+    var isTransportFailure: Bool {
+        switch self {
+        case .networkFailed, .timeout, .httpStatus, .serverApplication, .payloadTooLarge,
+             .atsBlocked, .unsupportedAddress, .invalidAddress, .fakeIP, .unexpected:
+            return true
+        default:
+            return false
         }
     }
 

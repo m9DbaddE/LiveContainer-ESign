@@ -22,6 +22,9 @@ struct ESignRequestOption: Sendable {
     var deviceIdentifier: String = ""
     var timeout: TimeInterval = 40
     var maximumPayloadSize: Int = 64 * 1024 * 1024
+    /// Overall budget for the unlock dance (probe + restore + redeem + re-read).
+    /// The reference tracks this with a dedicated unlock timeout task.
+    var unlockTimeout: TimeInterval = 45
 }
 
 struct ESignLoadResult: Sendable {
@@ -31,13 +34,114 @@ struct ESignLoadResult: Sendable {
     let unlocked: Bool
 }
 
+/// Per-host rate limit gate. Mirrors the reference `SourceRetryAfterGate`
+/// (`[host: Entry{status, deadline}]`): once a host answers 429/503 we refuse to
+/// hammer it again until `Retry-After` (or a short backoff) has elapsed.
+actor ESignRetryGate {
+    static let shared = ESignRetryGate()
+
+    private var entries: [String: (status: Int, deadline: Date)] = [:]
+
+    func activeDeadline(for host: String) -> Date? {
+        guard let entry = entries[host] else { return nil }
+        if entry.deadline <= Date() {
+            entries[host] = nil
+            return nil
+        }
+        return entry.deadline
+    }
+
+    func record(host: String, status: Int, retryAfter: String?) {
+        let fallback: TimeInterval = status == 429 ? 30 : 15
+        let deadline = Self.parseRetryAfter(retryAfter) ?? Date().addingTimeInterval(fallback)
+        entries[host] = (status, deadline)
+    }
+
+    func clear(host: String) {
+        entries[host] = nil
+    }
+
+    /// `Retry-After` is either a number of seconds or an HTTP date.
+    static func parseRetryAfter(_ value: String?) -> Date? {
+        guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        if let seconds = Double(raw) { return Date().addingTimeInterval(seconds) }
+        for format in ["EEE, dd MMM yyyy HH:mm:ss zzz", "EEEE, dd-MMM-yy HH:mm:ss zzz"] {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(identifier: "GMT")
+            formatter.dateFormat = format
+            if let date = formatter.date(from: raw) { return date }
+        }
+        return nil
+    }
+}
+
+/// Collapses concurrent loads of the same source + credentials into a single
+/// request (reference: `waitForInflightFetch(sourceURL:unlockCode:deviceID:
+/// requestFingerprint:)`). Refreshing a source twice, or probing it from two
+/// surfaces at once, must not fetch 20k entries twice.
+actor ESignInflight {
+    static let shared = ESignInflight()
+
+    private var tasks: [String: Task<ESignLoadResult, Error>] = [:]
+
+    func load(key: String,
+              operation: @escaping @Sendable () async throws -> ESignLoadResult) async throws -> ESignLoadResult {
+        if let existing = tasks[key] {
+            return try await existing.value
+        }
+        let task = Task { try await operation() }
+        tasks[key] = task
+        defer { tasks[key] = nil }
+        return try await task.value
+    }
+}
+
 enum ESignLoader {
 
     static let userAgent = "LiveContainer-ESignSource/2.0 (iPhone; iOS)"
-
     // MARK: - Public
 
     static func load(url: URL, option: ESignRequestOption) async throws -> ESignLoadResult {
+        let key = requestFingerprint(url: url, option: option)
+        return try await ESignInflight.shared.load(key: key) {
+            try await withUnlockTimeout(option.unlockTimeout) {
+                try await loadCore(url: url, option: option)
+            }
+        }
+    }
+
+    /// Identity of one logical fetch: endpoint + device UDID + unlock code.
+    static func requestFingerprint(url: URL, option: ESignRequestOption) -> String {
+        let udid = option.deviceIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        let code = option.unlockCode?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return "\(url.absoluteString)|\(udid)|\(code)"
+    }
+
+    /// Runs `operation` with a hard wall clock budget. The reference keeps a
+    /// dedicated `__unlockTimeoutTask` so a hanging source can never leave the
+    /// unlock sheet spinning forever.
+    private static func withUnlockTimeout<T: Sendable>(
+        _ seconds: TimeInterval,
+        operation: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        let work = Task { try await operation() }
+        let timeout = Task {
+            try? await Task.sleep(nanoseconds: UInt64(max(1, seconds) * 1_000_000_000))
+            work.cancel()
+        }
+        defer { timeout.cancel() }
+        do {
+            return try await work.value
+        } catch is CancellationError {
+            throw ESignSourceError.unlockTimeout
+        } catch {
+            if Task.isCancelled { throw ESignSourceError.unlockTimeout }
+            throw error
+        }
+    }
+
+    private static func loadCore(url: URL, option: ESignRequestOption) async throws -> ESignLoadResult {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             throw ESignSourceError.unsupportedAddress(url.host ?? url.absoluteString)
         }
@@ -53,15 +157,26 @@ enum ESignLoader {
         // 1st pass: plain catalog.
         let plainData = try await fetch(url: url, option: option)
         let plainSource = try await parseOffMain(plainData, url)
+        // A web catalog / external installer source never exposes apps: leave it
+        // to the UI instead of walking into the unlock flow.
+        if plainSource.format.isBrowsable == false {
+            return ESignLoadResult(source: plainSource, data: plainData, unlocked: false)
+        }
         if isUnlocked(plainSource) {
             return ESignLoadResult(source: plainSource, data: plainData, unlocked: false)
         }
 
         // 2nd pass: restore the unlock with the device UDID only.
         if !udid.isEmpty {
-            if let restored = try? await loadWithUDID(url: url, udid: udid, option: option),
-               isUnlocked(restored.source) {
-                return restored
+            do {
+                let restored = try await loadWithUDID(url: url, udid: udid, option: option)
+                if isUnlocked(restored.source) {
+                    return restored
+                }
+            } catch let error as ESignSourceError where error.isTransportFailure {
+                // Surfacing "cannot reach the host" beats silently pretending the
+                // device was simply not unlocked yet.
+                throw error
             }
         }
 
@@ -112,9 +227,11 @@ enum ESignLoader {
     static func restore(url: URL, option: ESignRequestOption) async throws -> ESignLoadResult {
         let udid = option.deviceIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !udid.isEmpty else { throw ESignSourceError.unlockDeviceUDIDRequired }
-        let result = try await loadWithUDID(url: url, udid: udid, option: option)
-        guard isUnlocked(result.source) else { throw ESignSourceError.restoreUnlockFailed }
-        return result
+        return try await withUnlockTimeout(option.unlockTimeout) {
+            let result = try await loadWithUDID(url: url, udid: udid, option: option)
+            guard isUnlocked(result.source) else { throw ESignSourceError.restoreUnlockFailed }
+            return result
+        }
     }
 
     // MARK: - URL helpers
@@ -146,11 +263,21 @@ enum ESignLoader {
         let data: Data
         do {
             let (payload, response) = try await URLSession.shared.data(for: request)
-            if let http = response as? HTTPURLResponse, http.statusCode == 403 || http.statusCode == 401 {
-                throw ESignSourceError.invalidCode
-            }
-            if let http = response as? HTTPURLResponse, http.statusCode >= 500 {
-                throw ESignSourceError.serverApplication(host)
+            if let http = response as? HTTPURLResponse {
+                switch http.statusCode {
+                case 200...299:
+                    break
+                case 401, 403:
+                    // The unlock endpoint itself rejected the code.
+                    throw ESignSourceError.invalidCode
+                case 500...599:
+                    throw ESignSourceError.serverApplication(host)
+                default:
+                    // 408 / 409 / 425 / 429 ... are transport level. Parsing their
+                    // body as an unlock message is what made a rate limited request
+                    // look like "your code is used up".
+                    throw ESignSourceError.httpStatus(host, http.statusCode)
+                }
             }
             data = payload
         } catch let error as ESignSourceError {
@@ -167,21 +294,48 @@ enum ESignLoader {
         return String(data: data.prefix(512), encoding: .utf8) ?? ""
     }
 
-    /// Maps an unlock endpoint message onto a user facing error.
-    static func mapUnlockMessage(_ message: String) -> ESignSourceError? {
-        let lowered = message.lowercased()
-        if lowered.isEmpty { return nil }
+    /// Four state classification of the unlock endpoint answer, matching the
+    /// reference `QNQUnlockMessageKind { used, invalid, success, unknown }`.
+    enum ESignUnlockMessageKind: Equatable, Sendable {
+        case used
+        case invalid
+        case success
+        case unknown
+    }
+
+    static func unlockMessageKind(_ message: String) -> ESignUnlockMessageKind {
+        let lowered = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lowered.isEmpty { return .unknown }
         if lowered.contains("已使用") || lowered.contains("used") || lowered.contains("已用过") {
-            return .codeAlreadyUsed
+            return .used
         }
         if lowered.contains("无效") || lowered.contains("错误") || lowered.contains("invalid")
             || lowered.contains("过期") || lowered.contains("expired") || lowered.contains("不存在") {
-            return .invalidCode
+            return .invalid
         }
         if lowered.contains("udid") || lowered.contains("设备") {
-            return .restoreUnlockFailed
+            // The code exists but is not bound to this device.
+            return .invalid
         }
-        return nil
+        if lowered.contains("成功") || lowered.contains("success") || lowered.contains("已解锁")
+            || lowered == "ok" || lowered.contains("\"code\":0") {
+            return .success
+        }
+        return .unknown
+    }
+
+    /// Maps an unlock endpoint message onto a user facing error.
+    static func mapUnlockMessage(_ message: String) -> ESignSourceError? {
+        switch unlockMessageKind(message) {
+        case .used: return .codeAlreadyUsed
+        case .invalid:
+            let lowered = message.lowercased()
+            if lowered.contains("udid") || lowered.contains("设备") {
+                return .restoreUnlockFailed
+            }
+            return .invalidCode
+        case .success, .unknown: return nil
+        }
     }
 
     // MARK: - Fetching
@@ -203,12 +357,23 @@ enum ESignLoader {
         defer { session.finishTasksAndInvalidate() }
 
         let host = url.host ?? url.absoluteString
+        if let deadline = await ESignRetryGate.shared.activeDeadline(for: host) {
+            // Still inside the Retry-After window: report the rate limit instead of
+            // firing another request the server already asked us to hold.
+            _ = deadline
+            throw ESignSourceError.httpStatus(host, 429)
+        }
         do {
             let (data, response) = try await session.data(for: request)
             if let http = response as? HTTPURLResponse {
                 switch http.statusCode {
-                case 200...299: break
-                case 401, 403: throw ESignSourceError.locked
+                case 200...299:
+                    await ESignRetryGate.shared.clear(host: host)
+                case 429, 503:
+                    await ESignRetryGate.shared.record(host: host, status: http.statusCode,
+                                                       retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+                    throw ESignSourceError.httpStatus(host, http.statusCode)
+                case 401, 403: throw ESignSourceError.httpStatus(host, http.statusCode)
                 case 404: throw ESignSourceError.httpStatus(host, 404)
                 case 500...599: throw ESignSourceError.serverApplication(host)
                 default: throw ESignSourceError.httpStatus(host, http.statusCode)

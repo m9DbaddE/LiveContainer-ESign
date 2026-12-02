@@ -17,12 +17,22 @@ struct ESignUnlockSheet: View {
 
     @State private var udid = ""
     @State private var code = ""
-    @State private var isWorking = false
+    /// Which unlock operation is in flight. The reference models this as
+    /// `SourceAppsSheet.UnlockOperation { code, restore }` and shows a different
+    /// progress overlay text for each.
+    @State private var operation: Operation?
     @State private var errorMessage: String?
     @State private var successMessage: String?
     @FocusState private var focus: Field?
 
     private enum Field { case udid, code }
+    private enum Operation { case code, restore }
+
+    private var isWorking: Bool { operation != nil }
+
+    private var workingText: String {
+        operation == .restore ? "lc.sources.restoring_unlock".loc : "lc.sources.unlocking".loc
+    }
 
     private var entry: ESignSourcesStore.Entry? {
         store.entries.first { $0.id == entryID }
@@ -89,8 +99,8 @@ struct ESignUnlockSheet: View {
                         Task { await unlock() }
                     } label: {
                         HStack {
-                            if isWorking { ProgressView().controlSize(.small) }
-                            Text(isWorking ? "lc.sources.unlocking".loc : "lc.sources.unlock".loc).bold()
+                            if operation == .code { ProgressView().controlSize(.small) }
+                            Text(operation == .code ? "lc.sources.unlocking".loc : "lc.sources.unlock".loc).bold()
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -108,8 +118,8 @@ struct ESignUnlockSheet: View {
                         Task { await restore() }
                     } label: {
                         HStack {
-                            if isWorking { ProgressView().controlSize(.small) }
-                            Text("lc.sources.restore_unlock".loc)
+                            if operation == .restore { ProgressView().controlSize(.small) }
+                            Text(operation == .restore ? "lc.sources.restoring_unlock".loc : "lc.sources.restore_unlock".loc)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -140,7 +150,7 @@ struct ESignUnlockSheet: View {
             }
             .overlay {
                 if isWorking {
-                    ProgressView("lc.sources.unlocking".loc)
+                    ProgressView(workingText)
                         .padding(24)
                         .background(RoundedRectangle(cornerRadius: 16)
                             .fill(Color(uiColor: UIColor.secondarySystemBackground)))
@@ -183,8 +193,8 @@ struct ESignUnlockSheet: View {
 
     private func unlock() async {
         persistUDID()
-        isWorking = true
-        defer { isWorking = false }
+        operation = .code
+        defer { operation = nil }
         if let error = await store.unlockSource(id: entryID, code: code) {
             errorMessage = error
             return
@@ -194,8 +204,8 @@ struct ESignUnlockSheet: View {
 
     private func restore() async {
         persistUDID()
-        isWorking = true
-        defer { isWorking = false }
+        operation = .restore
+        defer { operation = nil }
         if let error = await store.restoreUnlock(id: entryID) {
             errorMessage = error
             return

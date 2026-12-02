@@ -282,6 +282,102 @@ do {
     }
 }
 
+// MARK: - Reference CodingKeys aliases + structured news
+
+log("\n[11] reference aliases and structured news")
+do {
+    let url = URL(string: "https://example.com/src.json")!
+    let json = """
+    {
+      "name": "Alias Source",
+      "payUrl": "https://pay.example.com/buy",
+      "unlockUrl": "https://unlock.example.com/verify",
+      "news": [
+        {"identifier": "n1", "title": "第一则", "caption": "正文一", "date": "2024-01-02",
+         "image": "img/a.png", "tintColor": "#FF0000", "url": "/post/1", "notify": true},
+        {"title": "只有标题"}
+      ],
+      "apps": [
+        {"label": "别名应用", "package": "com.example.alias", "version": "1.0",
+         "download": "https://dl.example.com/a.ipa", "pic": "pic.png",
+         "versionDescription": "版本说明", "minOS": "15.0", "isLanZouCloud": "1"}
+      ]
+    }
+    """.data(using: .utf8)!
+    let source = try ESignParser.parse(data: json, sourceURL: url)
+
+    expectEqual(source.payURL?.absoluteString, "https://pay.example.com/buy", "payUrl alias -> payURL")
+    expectEqual(source.unlockURL?.absoluteString, "https://unlock.example.com/verify", "unlockUrl alias -> unlockURL")
+
+    expectEqual(source.news.count, 2, "news array parsed into structured entries")
+    if let first = source.news.first {
+        expectEqual(first.identifier, "n1", "news identifier")
+        expectEqual(first.caption, "正文一", "news caption")
+        check(first.imageURL?.absoluteString.hasSuffix("img/a.png") == true, "news image resolved against the source URL")
+        expectEqual(first.tintColorHex, "#FF0000", "news tintColor")
+        check(first.url?.absoluteString.hasSuffix("/post/1") == true, "news url resolved")
+        check(first.notify, "news notify flag")
+        check(first.date != nil, "news date parsed")
+        expectEqual(first.bodyText, "正文一", "news body text prefers caption over title")
+    }
+    check(source.announcement == nil, "structured news must not be duplicated into the announcement block")
+
+    expectEqual(source.apps.count, 1, "alias app parsed")
+    if let app = source.apps.first {
+        expectEqual(app.name, "别名应用", "label alias -> name")
+        expectEqual(app.bundleIdentifier, "com.example.alias", "package alias -> bundle id")
+        check(app.downloadURL != nil, "bare download alias -> downloadURL")
+        check(app.iconURL?.absoluteString.hasSuffix("pic.png") == true, "pic alias -> iconURL")
+        expectEqual(app.appDescription, "版本说明", "versionDescription alias -> description")
+        expectEqual(app.minOSVersion, "15.0", "minOS alias -> minOSVersion")
+        check(app.isLanZouCloud, "isLanZouCloud is kept on the model")
+    }
+}
+
+// MARK: - App count fidelity
+
+log("\n[12] app count fidelity")
+do {
+    let url = URL(string: "https://example.com/dups.json")!
+    // Two rows pointing at the same payload, plus a bare-name row: the reference
+    // keeps all of them, so the count must equal the number of rows shipped.
+    let json = """
+    {
+      "name": "Dup Source",
+      "apps": [
+        {"name": "A", "version": "1.0", "downloadURL": "https://dl.example.com/a.ipa"},
+        {"name": "B", "version": "1.0", "downloadURL": "https://dl.example.com/a.ipa"},
+        {"name": "C 只有名字"}
+      ]
+    }
+    """.data(using: .utf8)!
+    let source = try ESignParser.parse(data: json, sourceURL: url)
+    expectEqual(source.apps.count, 3, "duplicate download URLs are not collapsed")
+    expectEqual(Set(source.apps.map { $0.id }).count, 3, "ids are unique even for identical payloads")
+    check(source.apps.contains { $0.name == "C 只有名字" }, "a bare name row still counts as an app")
+}
+
+// MARK: - HTML / web catalog sources
+
+log("\n[13] web catalog sources")
+do {
+    let url = URL(string: "https://ios.daotengguai.cn/index/index/detail/id/1")!
+    let html = """
+    <!doctype html><html><head><title>道腾怪源</title></head><body>没有 JSON</body></html>
+    """.data(using: .utf8)!
+    let source = try ESignParser.parse(data: html, sourceURL: url)
+    expectEqual(source.format, ESignSourceFormat.webCatalog, "html body -> web catalog")
+    check(!source.format.isBrowsable, "web catalog is not browsable")
+    expectEqual(source.name, "道腾怪源", "title used as the source name")
+    expectEqual(source.apps.count, 0, "web catalog carries no apps")
+
+    let installer = """
+    <html><body><a href="external.source.action.open">open</a></body></html>
+    """.data(using: .utf8)!
+    let installerSource = try ESignParser.parse(data: installer, sourceURL: url)
+    expectEqual(installerSource.format, ESignSourceFormat.externalInstaller, "external installer page detected")
+}
+
 // MARK: - Error paths
 
 

@@ -25,6 +25,7 @@ struct ESignSourceCardView: View {
     var onLoadMore: () -> Void
 
     @State private var announcementExpanded = false
+    @State private var showsAllNews = false
 
     private var apps: [ESignApp] {
         store.sortedApps(for: entry)
@@ -33,13 +34,20 @@ struct ESignSourceCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
+            metadataChips
             if let announcement = entry.source?.announcement {
                 announcementBlock(announcement)
             }
-            if showsCategoryFilter {
+            if let news = entry.source?.news, !news.isEmpty {
+                newsBlock(news)
+            }
+            if let format = entry.source?.format, !format.isBrowsable {
+                webSourceNotice(format)
+            }
+            if isBrowsable, showsCategoryFilter {
                 categoryChips
             }
-            if showsPriceFilter {
+            if isBrowsable, showsPriceFilter {
                 priceChips
             }
             if entry.isLocked || entry.needsUnlock {
@@ -50,9 +58,9 @@ struct ESignSourceCardView: View {
             }
             if let error = entry.error {
                 errorBlock(error)
-            } else if entry.isExpanded || isSearching {
+            } else if isBrowsable, entry.isExpanded || isSearching {
                 appList
-            } else if entry.isLoading {
+            } else if isBrowsable, entry.isLoading {
                 HStack(spacing: 8) {
                     ProgressView()
                     Text("lc.sources.loading_apps".loc)
@@ -65,6 +73,39 @@ struct ESignSourceCardView: View {
 
     private var isSearching: Bool {
         !store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Web catalogs / external installer sources have no app list of their own.
+    private var isBrowsable: Bool {
+        entry.source?.format.isBrowsable ?? true
+    }
+
+    private func webSourceNotice(_ format: ESignSourceFormat) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: format.symbolName).font(.caption)
+            VStack(alignment: .leading, spacing: 3) {
+                if let badgeKey = format.badgeKey {
+                    Text(badgeKey.loc).font(.caption).bold()
+                }
+                Text("lc.sources.external_installer_source".loc)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            if let url = entry.url {
+                Button {
+                    UIApplication.shared.open(url)
+                } label: {
+                    Text("lc.sources.open_link".loc).font(.caption2).bold()
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .foregroundStyle(Color.secondary)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.10)))
     }
 
     // MARK: - Header
@@ -88,11 +129,6 @@ struct ESignSourceCardView: View {
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
-                            if let source = entry.source {
-                                Text("lc.sources.count %@".localizeWithFormat("\(source.apps.count)"))
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
                         }
                     }
                 }
@@ -133,6 +169,40 @@ struct ESignSourceCardView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Metadata chips
+
+    /// Mirrors `SourceMetadataChips{appCount, totalSize, refreshedAt}`: one capsule
+    /// per fact, only rendered when the fact is actually known.
+    private var metadataChips: some View {
+        let appCount = entry.source?.apps.count ?? 0
+        let totalSize = store.totalSize(for: entry)
+        return HStack(spacing: 6) {
+            if appCount > 0 {
+                metadataChip(icon: "square.stack.3d.up.fill",
+                             text: "lc.sources.count %@".localizeWithFormat("\(appCount)"))
+            }
+            if totalSize > 0 {
+                metadataChip(icon: "internaldrive.fill",
+                             text: Self.sizeFormatter.string(fromByteCount: totalSize))
+            }
+            if let updated = entry.lastUpdated {
+                metadataChip(icon: "clock.fill", text: Self.dateFormatter.string(from: updated))
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func metadataChip(icon: String, text: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon).font(.caption2)
+            Text(text).font(.caption2).lineLimit(1)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(Color.primary.opacity(0.06)))
     }
 
     // MARK: - Announcement
@@ -181,6 +251,75 @@ struct ESignSourceCardView: View {
     static func isLongAnnouncement(_ content: String) -> Bool {
         if content.count > 120 { return true }
         return content.filter { $0 == "\n" }.count >= 4
+    }
+
+    // MARK: - News (structured `news` array)
+
+    /// The reference keeps `news` as a first class list (`__showsAllNews`), separate
+    /// from the flat `message` announcement. The first entry renders inline and the
+    /// rest sit behind the disclosure row.
+    private func newsBlock(_ news: [ESignNews]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                guard news.count > 1 else { return }
+                withAnimation(.easeInOut(duration: 0.15)) { showsAllNews.toggle() }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "newspaper.fill").font(.caption2)
+                    Text(news.count > 1 ? "lc.sources.news".loc + " (\(news.count))" : "lc.sources.news".loc)
+                        .font(.caption).bold()
+                    Spacer(minLength: 0)
+                    if news.count > 1 {
+                        Image(systemName: showsAllNews ? "chevron.up" : "chevron.down").font(.caption2)
+                    }
+                }
+                .foregroundStyle(Color.orange)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            newsRow(news[0])
+            if showsAllNews {
+                ForEach(Array(news.dropFirst())) { item in
+                    newsRow(item)
+                }
+            }
+        }
+    }
+
+    private func newsRow(_ item: ESignNews) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            if item.imageURL != nil {
+                ESignRemoteIcon(url: item.imageURL, fallbackName: item.title ?? "", size: 34, cornerRadius: 8)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                if let title = item.title?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !title.isEmpty, title != item.caption {
+                    Text(title).font(.caption).bold()
+                }
+                if let caption = item.caption?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !caption.isEmpty {
+                    Text(caption)
+                        .font(.caption2)
+                        .lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let date = item.date {
+                    Text(Self.dateFormatter.string(from: date))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            if let url = item.url {
+                Link(destination: url) {
+                    Image(systemName: "chevron.right").font(.caption2)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.08)))
     }
 
     // MARK: - Filters
@@ -252,12 +391,20 @@ struct ESignSourceCardView: View {
 
     // MARK: - Progress / errors
 
+    private var progressLabel: String {
+        switch entry.unlockState {
+        case .unlocking: return "lc.sources.unlocking".loc
+        case .restoring: return "lc.sources.restoring_unlock".loc
+        default: return "lc.sources.loading_apps".loc
+        }
+    }
+
     private func refreshProgress(_ value: Double) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.mini)
-                Text(entry.unlockState == .unlocking ? "lc.sources.unlocking".loc : "lc.sources.loading_apps".loc)
+                Text(progressLabel)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -341,6 +488,13 @@ struct ESignSourceCardView: View {
     static var dateFormatter: DateFormatter {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }
+
+    static var sizeFormatter: ByteCountFormatter {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        formatter.allowedUnits = [.useMB, .useGB]
         return formatter
     }
 }

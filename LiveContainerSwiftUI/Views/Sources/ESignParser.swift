@@ -29,8 +29,9 @@ enum ESignParser {
         static let icon = ["iconURL", "iconUrl", "icon", "sourceicon", "sourceIcon", "logo", "logo_url", "logoUrl", "image", "imageURL", "avatar"]
         static let header = ["headerURL", "headerUrl", "header", "banner", "bannerURL", "bannerUrl", "cover"]
         static let tint = ["tintColor", "color", "tint", "themeColor"]
-        static let website = ["website", "web", "home", "homepage", "homePage", "site", "link", "sourceURL"]
-        static let announcement = ["announcement", "announcementContent", "message", "msg", "news", "notice", "bulletin", "gonggao", "gg"]
+        static let website = ["website", "web", "home", "homepage", "homePage", "site", "link"]
+        static let announcement = ["announcement", "announcementContent", "message", "msg", "notice", "bulletin",
+                                   "gonggao", "gg"]
         static let announcementTitle = ["announcementTitle", "newsTitle", "noticeTitle", "title"]
 
         static let apps = ["apps", "applist", "appList", "applications", "applicationsList", "data", "list", "items",
@@ -38,34 +39,40 @@ enum ESignParser {
                            "软件", "应用"]
 
         // app level
-        static let appName = ["appName", "app_name", "displayName", "display_name", "name", "title", "appname", "softName"]
-        static let bundleId = ["bundleId", "bundleID", "bundleid", "bundle", "bundleIdentifier", "bid", "appBundleId"]
+        static let appName = ["appName", "app_name", "displayName", "display_name", "name", "title", "appname", "softName", "label"]
+        static let bundleId = ["bundleId", "bundleID", "bundleid", "bundle_id", "bundle", "bundleIdentifier", "bid",
+                               "appid", "appId", "appBundleId", "package"]
         static let version = ["versionString", "version_name", "versionName", "appVersion", "version", "ver", "appversion"]
         static let build = ["buildVersion", "buildVersionString", "buildNumber", "build_number", "build", "buildversion"]
         static let download = ["downloadURL", "downloadUrl", "download_url", "ipa_url", "ipaUrl", "ipaURL", "plist_url",
-                               "plistUrl", "file_url", "fileUrl", "content", "downurl", "downUrl", "down_url", "down",
-                               "url", "ipa", "link", "installUrl", "install_url", "latestDownloadURL"]
+                               "plistUrl", "file_url", "fileUrl", "downurl", "downUrl", "down_url", "down",
+                               "url", "ipa", "link", "download", "plist", "file", "installUrl", "install_url",
+                               "latestDownloadURL"]
         static let size = ["fileSize", "filesize", "size_bytes", "file_size", "appSize", "appsize", "size", "length", "fileSizeBytes"]
-        static let appIcon = ["iconURL", "iconUrl", "icon_url", "icon", "artworkURL", "artworkUrl", "logo_url", "appicon",
-                              "appicon_url", "image", "imageURL", "img"]
+        static let appIcon = ["iconURL", "iconUrl", "icon_url", "icon", "artworkURL", "artworkUrl", "logo", "logo_url",
+                              "appicon", "appicon_url", "image", "imageURL", "img", "pic"]
         static let screenshots = ["screenshotURLs", "screenshots", "screenshotURL", "screenshot", "preview", "previewImages",
                                   "images", "imgs", "imgList", "screenShots", "sliderImages"]
         static let developer = ["developerName", "developer", "author", "publisher", "dev", "team", "corp", "company"]
         static let appSubtitle = ["subtitle", "sub", "short", "caption", "desc_short"]
-        static let appDescription = ["localizedDescription", "description", "desc", "detail", "intro", "appDescription",
-                                     "descriptionText", "longDescription", "detailText"]
+        static let appDescription = ["localizedDescription", "description", "versionDescription", "desc", "detail",
+                                     "intro", "appDescription", "descriptionText", "longDescription", "detailText",
+                                     "content", "summary"]
         static let date = ["versionDate", "version_date", "updateTime", "updateDate", "update_time", "upTime", "fullDate",
                            "date", "updated", "releaseDate", "time"]
-        static let minOS = ["minOSVersion", "minOsVersion", "minimumOsVersion", "minimum_os_version", "minos", "min_os", "os"]
+        static let minOS = ["minOSVersion", "minOsVersion", "minOS", "minimumOSVersion", "minimumOsVersion",
+                            "minimum_os_version", "minos", "min_os", "os"]
         static let permissions = ["appPermissions", "permissions", "perms", "permission"]
-        static let category = ["category", "sourceCategoryRaw", "typename", "typeName", "type", "class", "categoryName",
-                               "kind", "classify", "classification"]
-        static let isLocked = ["isLocked", "locked", "lock", "is_lock", "needCode", "codeRequired", "auth", "authorized"]
+        static let category = ["category", "cat", "sourceCategoryRaw", "typename", "typeName", "type", "class",
+                               "categoryName", "kind", "classify", "classification"]
+        static let isLocked = ["isLocked", "locked", "lock", "is_lock", "needCode", "codeRequired", "needAuth"]
         static let isPaid = ["isPaid", "paid", "is_paid", "isPay", "needPay", "pay", "price", "isCharge", "charge"]
         static let isLanZouCloud = ["isLanZouCloud", "lanzou", "isLanzou"]
         static let payURL = ["payURL", "payUrl", "payurl", "pay_url", "paymentURL", "paymentUrl", "payment_url",
                              "buyURL", "buyUrl", "buyurl", "buy_url", "purchaseURL", "purchaseUrl", "purchase_url",
-                             "shopURL", "shopUrl", "shop_url", "rechargeURL", "recharge_url"]
+                             "shopURL", "shopUrl", "shop_url", "rechargeURL", "recharge_url",
+                             "codeURL", "codeUrl", "codeurl", "code_url", "getCodeURL", "getCodeUrl", "get_code_url",
+                             "kamiURL", "kamiUrl", "kami_url", "cardURL", "cardUrl", "card_url"]
         static let unlockURL = ["unlockURL", "unlockUrl", "unlockurl", "unlock_url", "verifyURL", "verifyUrl",
                                 "verify_url", "activeURL", "active_url", "authURL", "auth_url"]
         static let codeURL = ["codeURL", "codeUrl", "codeurl", "code_url", "getCodeURL", "getCodeUrl", "get_code_url",
@@ -77,14 +84,94 @@ enum ESignParser {
     // MARK: - Entry point
 
     static func parse(data: Data, sourceURL: URL) throws -> ESignSource {
+        // HTML bodies must be classified before the encrypted-blob path: a web
+        // catalog would otherwise be treated as a QNQ cipher text and fail.
+        if let format = webFormat(in: data) {
+            return webSource(format: format, sourceURL: sourceURL, data: data)
+        }
         if let object = decodeObject(from: data) {
+            // The document parses as JSON but declares itself encrypted: only a
+            // successfully decoded payload may be used, otherwise report the
+            // dedicated `encryptedPayloadUnsupported` error.
+            if ESignQNQCrypto.isQNQPayloadMarker(object) {
+                if let decrypted = ESignQNQCrypto.decodeEncryptedData(data) {
+                    var source = try buildSource(from: decrypted, sourceURL: sourceURL)
+                    source.format = .qnq
+                    return source
+                }
+                print("[ESign] encrypted payload did not match known QNQ decoders for \(sourceURL.absoluteString)")
+                throw ESignSourceError.encryptedPayload(sourceURL.host ?? sourceURL.absoluteString)
+            }
             return try buildSource(from: object, sourceURL: sourceURL)
         }
         // Maybe the whole body is an encrypted QNQ blob.
         if let object = ESignQNQCrypto.decodeEncryptedData(data) {
-            return try buildSource(from: object, sourceURL: sourceURL)
+            var source = try buildSource(from: object, sourceURL: sourceURL)
+            source.format = .qnq
+            return source
+        }
+        // Diagnosis breadcrumb, same shape as the reference log line: without it a
+        // failing encrypted source is indistinguishable from a broken JSON body.
+        if let text = String(data: data.prefix(256), encoding: .utf8) {
+            let head = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if ESignQNQCrypto.looksLikeQNQURL(sourceURL)
+                || (!head.isEmpty && !head.hasPrefix("{") && !head.hasPrefix("[")) {
+                print("[ESign] encrypted payload did not match known QNQ decoders for \(sourceURL.absoluteString)")
+            }
         }
         throw ESignSourceError.parseFailed
+    }
+
+    /// Recognises a payload that is not a JSON/plist catalog but a web page.
+    /// The reference probes `ios.daotengguai.cn/index/index/detail/id/...` style
+    /// detail pages and treats `external.source.action.` links as installer
+    /// hand-offs; both end up as a non browsable source with a badge.
+    static func webFormat(in data: Data) -> ESignSourceFormat? {
+        guard let text = String(data: data.prefix(4096), encoding: .utf8) else { return nil }
+        let head = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let looksHTML = head.hasPrefix("<!doctype html") || head.hasPrefix("<html")
+            || head.contains("<head") || head.contains("<body")
+        guard looksHTML else { return nil }
+        if head.contains("external.source.action.") || text.contains("external.source.action.") {
+            return .externalInstaller
+        }
+        return .webCatalog
+    }
+
+    /// A source document that carries a page instead of a catalog. It has no apps
+    /// and no unlock endpoint; the UI only shows the badge and a hint.
+    static func webSource(format: ESignSourceFormat, sourceURL: URL, data: Data) -> ESignSource {
+        let text = String(data: data, encoding: .utf8) ?? ""
+        let title = firstHTMLTitle(text) ?? sourceURL.host ?? "lc.sources.web_catalog_source".loc
+        return ESignSource(
+            url: sourceURL,
+            name: title,
+            identifier: nil,
+            subtitle: sourceURL.absoluteString,
+            description: nil,
+            iconURL: nil,
+            headerURL: nil,
+            tintColorHex: nil,
+            websiteURL: sourceURL,
+            unlockURL: nil,
+            payURL: nil,
+            announcement: nil,
+            format: format,
+            apps: []
+        )
+    }
+
+    /// Best effort extraction of `<title>` for the source card header.
+    static func firstHTMLTitle(_ html: String) -> String? {
+        guard let open = html.range(of: "<title", options: .caseInsensitive),
+              let close = html.range(of: "</title>", options: .caseInsensitive, range: open.upperBound..<html.endIndex)
+        else { return nil }
+        var inner = String(html[open.upperBound..<close.lowerBound])
+        if let gt = inner.firstIndex(of: ">") {
+            inner = String(inner[inner.index(after: gt)...])
+        }
+        let trimmed = inner.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     static func decodeObject(from data: Data) -> Any? {
@@ -216,19 +303,15 @@ enum ESignParser {
             ?? "lc.sources.unknownSource".loc
 
         let announcement = parseAnnouncement(from: root)
+        let news = parseNews(from: root, base: sourceURL)
 
         var apps: [ESignApp] = []
-        // Only collapse entries that point at the exact same payload. Locked
-        // catalogs carry no download URLs yet, and ESign sources often ship the
-        // same app name/version from several upstreams - those must be kept.
-        var seenDownloadURLs = Set<String>()
+        // No collapsing: the app count must equal the number of rows the source
+        // actually ships. Locked catalogs carry no download URLs, and ESign sources
+        // routinely repeat the same payload URL across several entries.
         for (index, appObject) in appObjects.enumerated() {
             guard let app = buildApp(from: appObject, sourceURL: sourceURL,
                                      sourceIdentifier: name, rowIndex: index) else { continue }
-            if let url = app.downloadURL?.absoluteString, !url.isEmpty {
-                if seenDownloadURLs.contains(url) { continue }
-                seenDownloadURLs.insert(url)
-            }
             apps.append(app)
         }
 
@@ -250,6 +333,7 @@ enum ESignParser {
             unlockURL: firstURL(root, Keys.unlockURL, base: sourceURL),
             payURL: firstURL(root, Keys.payURL, base: sourceURL),
             announcement: announcement,
+            news: news,
             apps: apps,
             availableAppCount: apps.reduce(0) { $0 + ((($1.downloadURL != nil) && !$1.isLocked) ? 1 : 0) },
             paidAppCount: apps.reduce(0) { $0 + ($1.isPaid ? 1 : 0) },
@@ -326,10 +410,12 @@ enum ESignParser {
     }
 
     static func looksLikeApp(_ dict: [String: Any]) -> Bool {
-        let hasName = Keys.appName.contains { dict[$0] != nil }
+        // `bundleIdentifier` and `downloadURL` are both optional in the reference
+        // model, so a bare `name` is already a valid app row.
+        if Keys.appName.contains(where: { dict[$0] != nil }) { return true }
         let hasDownload = Keys.download.contains { dict[$0] != nil }
         let hasBundle = Keys.bundleId.contains { dict[$0] != nil }
-        return hasDownload || (hasName && hasBundle)
+        return hasDownload || hasBundle
     }
 
     // MARK: - App building
@@ -367,6 +453,7 @@ enum ESignParser {
 
         let isLocked = firstBool(dict, Keys.isLocked) ?? false
         let isPaid = firstBool(dict, Keys.isPaid) ?? false
+        let isLanZouCloud = firstBool(dict, Keys.isLanZouCloud) ?? false
         let versions = buildVersionHistory(from: dict, base: sourceURL)
 
         let app = ESignApp(
@@ -390,6 +477,7 @@ enum ESignParser {
             category: ESignCategory.match(categoryRaw),
             isPaid: isPaid,
             isLocked: isLocked,
+            isLanZouCloud: isLanZouCloud,
             payURL: firstURL(dict, Keys.payURL, base: sourceURL),
             codeURL: firstURL(dict, Keys.codeURL, base: sourceURL),
             sourceIdentifier: sourceIdentifier,
@@ -399,18 +487,20 @@ enum ESignParser {
         return app
     }
 
-    /// Stable, unique identifier: bundle id (+version) when present, otherwise the
-    /// download URL, otherwise name/version/index. Duplicate ids make SwiftUI drop
-    /// rows silently, which looks like a wrong app count.
+    /// Unique identifier for one row. The reference keeps a `_stableId` per entry;
+    /// the property that actually matters is uniqueness - duplicate ids make
+    /// SwiftUI drop rows silently, which reads as a wrong app count.
     static func appIdentifier(bundleIdentifier: String, name: String, version: String,
                               downloadURL: URL?, rowIndex: Int) -> String {
+        let base: String
         if !bundleIdentifier.isEmpty {
-            return version.isEmpty ? bundleIdentifier : "\(bundleIdentifier)|\(version)"
+            base = version.isEmpty ? bundleIdentifier : "\(bundleIdentifier)|\(version)"
+        } else if let downloadURL, !downloadURL.absoluteString.isEmpty {
+            base = downloadURL.absoluteString
+        } else {
+            base = "\(name)|\(version)"
         }
-        if let downloadURL, !downloadURL.absoluteString.isEmpty {
-            return downloadURL.absoluteString
-        }
-        return "\(name)|\(version)|\(rowIndex)"
+        return "\(base)#\(rowIndex)"
     }
 
     /// Builds the version history list. Falls back to a single synthetic entry
@@ -668,13 +758,19 @@ enum ESignParser {
     }
 
     static func parseAnnouncement(from root: [String: Any]) -> ESignAnnouncement? {
+        // Legacy sources stuff the announcement into `news` as a plain string; the
+        // structured array form is handled by `parseNews` instead.
+        if let rawNews = root["news"] as? String {
+            let trimmed = rawNews.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return ESignAnnouncement(title: nil, content: trimmed, date: nil) }
+        }
         guard let value = firstValue(root, Keys.announcement) else { return nil }
         if let string = value as? String {
             let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : ESignAnnouncement(title: nil, content: trimmed, date: nil)
         }
         if let dict = value as? [String: Any] {
-            let content = firstString(dict, ["content", "text", "body", "message", "value", "desc", "description"])
+            let content = firstString(dict, ["content", "text", "body", "message", "value", "caption", "desc", "description"])
                 ?? firstString(dict, ["title"])
             guard let content, !content.isEmpty else { return nil }
             return ESignAnnouncement(
@@ -693,5 +789,49 @@ enum ESignParser {
             }
         }
         return nil
+    }
+
+    /// Parses the structured `news` array (`AltSourceNews` in the reference).
+    /// Entries keep identifier / caption / image / tint / url so the UI can render
+    /// a carousel and a "show all" list instead of one flattened string.
+    static func parseNews(from root: [String: Any], base: URL) -> [ESignNews] {
+        let keys = ["news", "newsList", "news_list", "announcements", "announcementList", "noticeList", "bulletins"]
+        guard let value = firstValue(root, keys) else { return [] }
+
+        var items: [Any] = []
+        if let list = value as? [Any] {
+            items = list
+        } else if let dict = value as? [String: Any] {
+            if let nested = firstValue(dict, ["list", "items", "data", "news"]), let list = nested as? [Any] {
+                items = list
+            } else {
+                items = [dict]
+            }
+        }
+
+        var result: [ESignNews] = []
+        var seen = Set<String>()
+        for (index, item) in items.enumerated() {
+            guard let dict = item as? [String: Any] else { continue }
+            let caption = firstString(dict, ["caption", "content", "text", "body", "message", "desc", "description", "summary"])
+            let title = firstString(dict, ["title", "name", "head", "subject"])
+            guard caption != nil || title != nil else { continue }
+            let identifier = firstString(dict, ["identifier", "id", "key", "uuid"])
+            let id = identifier ?? "news-\(index)"
+            guard !seen.contains(id) else { continue }
+            seen.insert(id)
+            result.append(ESignNews(
+                id: id,
+                identifier: identifier,
+                title: title,
+                caption: caption,
+                date: firstDate(dict, ["date", "time", "updateTime", "createTime", "publishedAt"]),
+                imageURL: firstURL(dict, ["imageURL", "imageUrl", "image", "iconURL", "iconUrl", "icon", "pic"], base: base),
+                tintColorHex: firstString(dict, ["tintColor", "color", "tint"]),
+                url: firstURL(dict, ["url", "link", "href"], base: base),
+                notify: firstBool(dict, ["notify", "notification"]) ?? false
+            ))
+        }
+        return result
     }
 }

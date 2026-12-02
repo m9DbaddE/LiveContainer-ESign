@@ -25,6 +25,9 @@ struct ESignStoredSource: Codable, Hashable, Identifiable, Sendable {
 enum ESignUnlockState: Equatable, Sendable {
     case idle
     case unlocking
+    /// Re-validating the stored UDID only - the reference shows a distinct
+    /// "Restoring unlock..." progress state for this.
+    case restoring
     case unlocked
     case failed(String)
 }
@@ -127,6 +130,7 @@ final class ESignSourcesStore: ObservableObject {
     private var hasLoaded = false
     private var memoryCache: [String: ESignSource] = [:]
     private var sortedCache: [String: (key: String, apps: [ESignApp])] = [:]
+    private var totalSizeCache: [String: (key: String, bytes: Int64)] = [:]
     private var allAppsCache: (key: String, apps: [ESignApp])?
 
     init() {
@@ -517,7 +521,7 @@ final class ESignSourcesStore: ObservableObject {
         guard !deviceUDID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return "lc.sources.unlock_device_udid_required".loc
         }
-        entries[index].unlockState = .unlocking
+        entries[index].unlockState = .restoring
         entries[index].refreshProgress = 0.1
         let option = ESignRequestOption(unlockCode: entries[index].unlockRecord?.code, deviceIdentifier: deviceUDID)
         do {
@@ -563,7 +567,20 @@ final class ESignSourcesStore: ObservableObject {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = "\(browseCategory.rawValue)|\(browsePrice.rawValue)|\(query)|\(sortMode.rawValue)|\(sortAscending)|\(entries.count)"
         if let cached = allAppsCache, cached.key == key { return cached.apps }
-        let filtered = allApps.filter { app in
+        // Qualify ids with the owning source URL: the same bundle id / download URL
+        // can legitimately appear in several sources, and duplicate ids make
+        // SwiftUI drop rows from the aggregate list.
+        var pool: [ESignApp] = []
+        for entry in entries {
+            guard let source = entry.source else { continue }
+            let prefix = entry.id
+            for app in source.apps {
+                var copy = app
+                copy.id = "\(prefix)::\(app.id)"
+                pool.append(copy)
+            }
+        }
+        let filtered = pool.filter { app in
             if browseCategory != .all && app.category != browseCategory { return false }
             if browsePrice == .free && app.isPaid { return false }
             if browsePrice == .paid && !app.isPaid { return false }
@@ -584,9 +601,21 @@ final class ESignSourcesStore: ObservableObject {
         return sorted
     }
 
+    /// Summing `sizeBytes` over 20k+ entries on every body pass is far too
+    /// expensive, so the total is memoised per source snapshot.
+    func totalSize(for entry: Entry) -> Int64 {
+        guard let source = entry.source else { return 0 }
+        let key = "\(source.apps.count)|\(source.apps.first?.id ?? "")"
+        if let cached = totalSizeCache[entry.id], cached.key == key { return cached.bytes }
+        let bytes = source.apps.reduce(Int64(0)) { $0 + max(0, $1.sizeBytes ?? 0) }
+        totalSizeCache[entry.id] = (key, bytes)
+        return bytes
+    }
+
     func invalidateSortedCaches() {
         sortedCache.removeAll()
         allAppsCache = nil
+        totalSizeCache.removeAll()
     }
 
     // MARK: - Cache
