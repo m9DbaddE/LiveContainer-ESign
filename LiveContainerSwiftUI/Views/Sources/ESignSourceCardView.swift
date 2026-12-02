@@ -242,8 +242,11 @@ struct ESignSourceCardView: View {
 
     // MARK: - Announcement
 
-    private func announcementBlock(_ announcement: ESignAnnouncement) -> some View {
-        let isLong = Self.isLongAnnouncement(announcement.content)
+    /// Reference `SourceAnnouncementBlock.collapsedLineLimit`: the collapsed line
+    /// count is a parameter so callers can tune it.
+    private func announcementBlock(_ announcement: ESignAnnouncement,
+                                   collapsedLineLimit: Int = 4) -> some View {
+        let isLong = Self.isLongAnnouncement(announcement.content, lineLimit: collapsedLineLimit)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "megaphone.fill")
@@ -258,7 +261,7 @@ struct ESignSourceCardView: View {
             }
             Text(announcement.content)
                 .font(.caption)
-                .lineLimit(announcementExpanded ? nil : 4)
+                .lineLimit(announcementExpanded ? nil : collapsedLineLimit)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if isLong {
@@ -283,9 +286,9 @@ struct ESignSourceCardView: View {
     }
 
     /// Rough "is longer than four lines" check - a few newlines or a lot of text.
-    static func isLongAnnouncement(_ content: String) -> Bool {
-        if content.count > 120 { return true }
-        return content.filter { $0 == "\n" }.count >= 4
+    static func isLongAnnouncement(_ content: String, lineLimit: Int = 4) -> Bool {
+        if content.count > lineLimit * 30 { return true }
+        return content.filter { $0 == "\n" }.count >= lineLimit
     }
 
     // MARK: - News (structured `news` array)
@@ -793,7 +796,7 @@ struct ESignAppRowView: View {
         if !app.version.isEmpty { parts.append(app.displayVersion) }
         if !app.bundleIdentifier.isEmpty { parts.append(app.bundleIdentifier) }
         if parts.isEmpty { parts.append(app.name) }
-        return parts.joined(separator: " â€¢ ")
+        return parts.joined(separator: " â€?")
     }
 }
 

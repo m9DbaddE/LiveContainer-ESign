@@ -576,6 +576,15 @@ final class ESignSourcesStore: ObservableObject {
         let option = ESignRequestOption(unlockCode: trimmed, deviceIdentifier: deviceUDID)
         do {
             let result = try await ESignLoader.load(url: url, option: option)
+            // Reference `SourceUnlockResult{success, message}`: a redemption only
+            // counts when the catalog actually exposes downloadable apps.
+            guard result.source.hasDownloadableApps else {
+                guard let current = entries.firstIndex(where: { $0.id == id }) else { return nil }
+                entries[current].refreshProgress = nil
+                entries[current].unlockState = .idle
+                entries[current].needsUnlock = true
+                return "lc.sources.unlock_no_downloads".loc
+            }
             guard let current = entries.firstIndex(where: { $0.id == id }) else { return nil }
             entries[current].source = result.source
             storeMemoryCache(result.source, for: id)
