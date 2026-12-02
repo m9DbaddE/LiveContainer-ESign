@@ -15,6 +15,9 @@
 #include <signal.h>
 #include <sys/mman.h>
 #include <stdlib.h>
+#include <unistd.h>
+#include <string.h>
+#include <sys/stat.h>
 #include "../litehook/src/litehook.h"
 #import "Tweaks/Tweaks.h"
 #include <mach-o/ldsyms.h>
@@ -60,8 +63,10 @@ static NSArray<NSString *> *LCBundledPluginFileNames(void) {
     return @[ @"LCGridLayout.dylib", @"LCFloatingMenu.dylib" ];
 }
 
-// Copies the bundled plugins next to the user's tweaks (size based, so a signed
-// copy the user already produced is never overwritten).
+// Places the bundled plugins next to the user's tweaks the same way TweakLoader
+// itself is installed (see the TweakLoader.dylib symlink below): the tweak folder
+// gets a symlink to LiveContainer.app/HostTweaks/<name>. Signing it from the
+// Tweaks tab therefore signs the real bundle binary. Nothing is loaded here.
 static void LCInstallBundledPlugins(NSString *tweakFolder) {
     NSString *sourceFolder = LCBundledPluginSourceFolder();
     if (tweakFolder.length == 0 || sourceFolder.length == 0) return;
@@ -73,15 +78,28 @@ static void LCInstallBundledPlugins(NSString *tweakFolder) {
         NSString *source = [sourceFolder stringByAppendingPathComponent:name];
         if (![fileManager fileExistsAtPath:source]) continue;
         NSString *destination = [tweakFolder stringByAppendingPathComponent:name];
-        unsigned long long sourceSize = [[fileManager attributesOfItemAtPath:source error:nil][NSFileSize] unsignedLongLongValue];
-        unsigned long long destinationSize = [[fileManager attributesOfItemAtPath:destination error:nil][NSFileSize] unsignedLongLongValue];
-        if (sourceSize == 0 || sourceSize == destinationSize) continue;
-        [fileManager removeItemAtPath:destination error:nil];
+
+        struct stat info;
+        if (lstat(destination.fileSystemRepresentation, &info) == 0) {
+            if (!S_ISLNK(info.st_mode)) {
+                // A real file: either the user's signed copy or an older version.
+                // Never replace it.
+                continue;
+            }
+            char existing[PATH_MAX];
+            ssize_t length = readlink(destination.fileSystemRepresentation, existing, sizeof(existing) - 1);
+            if (length > 0) {
+                existing[length] = '\0';
+                if (strcmp(existing, source.fileSystemRepresentation) == 0) continue;
+            }
+            unlink(destination.fileSystemRepresentation);
+        }
+
         NSError *error = nil;
-        if ([fileManager copyItemAtPath:source toPath:destination error:&error]) {
-            NSLog(@"[LC] Copied bundled plugin %@ (not loaded)", destination);
+        if ([fileManager createSymbolicLinkAtPath:destination withDestinationPath:source error:&error]) {
+            NSLog(@"[LC] Linked bundled plugin %@ -> %@ (not loaded)", destination, source);
         } else {
-            NSLog(@"[LC] Failed to copy bundled plugin %@: %@", name, error);
+            NSLog(@"[LC] Failed to link bundled plugin %@: %@", name, error);
         }
     }
 }
