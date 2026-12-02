@@ -40,10 +40,16 @@ bool sideStoreExist = false;
 
 // MARK: - Bundled host plugins (LCGridLayout / LCFloatingMenu)
 
-// The plugins ship in LiveContainer.app/HostTweaks/. On launch they are copied
-// into the global tweak folder so they appear in the Tweaks tab; they are NOT
-// signed automatically and TweakLoader is NOT started for them - loading only
-// happens when the user signs them there (or turns on the host-tweaks toggle).
+// The plugins ship inside LiveContainer.app/Frameworks/ next to TweakLoader.dylib.
+// That location matters: dyld only dlopens a dylib whose signature matches the
+// process that loads it, and re-signing tools (SideStore / AltStore) walk
+// Frameworks/ and re-sign every Mach-O there. A copy under HostTweaks/ kept the
+// ad-hoc signature `ldid -S` gave it at build time, which is why dlopen failed with
+// "code signature invalid ... errno=1" on device.
+//
+// At launch the plugins are linked into the global tweak folder so they show up in
+// the Tweaks tab. Nothing is loaded from here by LiveContainer itself: TweakLoader
+// loads them inside the guest process, after the guest has been signed.
 
 static NSString *LCGlobalTweakFolder(void) {
     if (isSharedBundle) {
@@ -55,8 +61,14 @@ static NSString *LCGlobalTweakFolder(void) {
 }
 
 static NSString *LCBundledPluginSourceFolder(void) {
-    NSString *path = [lcMainBundle.bundlePath stringByAppendingPathComponent:@"HostTweaks"];
-    return [NSFileManager.defaultManager fileExistsAtPath:path] ? path : nil;
+    // Prefer Frameworks/ (re-signed together with the app); fall back to the old
+    // HostTweaks/ location so an already installed build keeps working.
+    NSString *frameworks = [lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks"];
+    if ([NSFileManager.defaultManager fileExistsAtPath:[frameworks stringByAppendingPathComponent:@"LCGridLayout.dylib"]]) {
+        return frameworks;
+    }
+    NSString *legacy = [lcMainBundle.bundlePath stringByAppendingPathComponent:@"HostTweaks"];
+    return [NSFileManager.defaultManager fileExistsAtPath:legacy] ? legacy : nil;
 }
 
 static NSArray<NSString *> *LCBundledPluginFileNames(void) {
