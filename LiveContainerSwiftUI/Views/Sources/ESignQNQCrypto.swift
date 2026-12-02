@@ -23,6 +23,9 @@ enum ESignQNQError: Error, Equatable {
     case invalidPayload
     case cryptoUnavailable
     case decryptionFailed
+    /// Not even a cipher blob (too short / wrong encoding)
+    /// (reference: `QNQCryptoError.invalidData`).
+    case invalidData
     /// A cipher blob that none of the registered decoders could open
     /// (reference: `QNQCryptoError.keyError`).
     case keyError
