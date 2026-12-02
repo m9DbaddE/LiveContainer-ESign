@@ -736,11 +736,11 @@ struct ESignAppRowView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(app.name)
-                        .font(.system(size: 16)).bold()
+                        .font(.headline)
                         .lineLimit(1)
                     if app.isLocked {
                         Image(systemName: "lock.circle.fill")
-                            .font(.system(size: 12))
+                            .font(.caption)
                             .foregroundStyle(.orange)
                         ESignBadge(text: "lc.sources.locked".loc, color: .orange)
                     }
@@ -773,13 +773,13 @@ struct ESignAppRowView: View {
                 }
                 if let subtitle = app.subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.system(size: 11))
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 if let developer = app.developer, !developer.isEmpty {
                     Text(developer)
-                        .font(.system(size: 11))
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -872,7 +872,7 @@ struct ESignAppRowView: View {
     private func rowIconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
+                .font(.caption2.weight(.bold))
                 .foregroundStyle(.secondary)
                 .frame(width: 26, height: 26)
                 .background(Circle().fill(Color.secondary.opacity(0.12)))
@@ -883,8 +883,8 @@ struct ESignAppRowView: View {
 
     private func factChip(_ symbol: String, _ text: String) -> some View {
         HStack(spacing: 3) {
-            Image(systemName: symbol).font(.system(size: 8))
-            Text(text).font(.system(size: 10)).lineLimit(1)
+            Image(systemName: symbol).font(.caption2)
+            Text(text).font(.caption2).lineLimit(1)
         }
         .foregroundStyle(.secondary)
         .padding(.horizontal, 6)
@@ -909,7 +909,7 @@ struct ESignBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 9, weight: .heavy))
+            .font(.caption2.weight(.heavy))
             .foregroundStyle(.white)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
