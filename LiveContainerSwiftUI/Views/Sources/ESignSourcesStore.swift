@@ -594,6 +594,12 @@ final class ESignSourcesStore: ObservableObject {
             entries[current].needsUnlock = false
             saveUnlockRecord(ESignUnlockRecord(code: trimmed, unlockedAt: Date(), expiresAt: nil),
                              for: entries[current].stored.url)
+            // Reference `SourceUnlockPersistenceStatus`: the unlock works for this
+            // session, but if it could not be stored the user has to redeem again
+            // after a restart - say so instead of pretending it was saved.
+            if unlockRecord(for: entries[current].stored.url) == nil {
+                notice = "lc.sources.unlock_not_remembered".loc
+            }
             storeCache(result.data, for: url, appCount: result.source.apps.count)
             return nil
         } catch {
