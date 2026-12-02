@@ -107,6 +107,29 @@ actor ESignInflight {
     }
 }
 
+/// One wall clock budget shared by every request of a single load, so a slow source
+/// cannot stretch the three passes (probe / restore / redeem) into minutes even
+/// though each individual request is still inside its own timeout.
+/// Reference: `SourceRequestDeadline`.
+struct ESignRequestDeadline: Sendable {
+    let startedAt: Date
+    let budget: TimeInterval
+
+    init(budget: TimeInterval) {
+        self.startedAt = Date()
+        self.budget = budget
+    }
+
+    var remaining: TimeInterval { max(0, budget - Date().timeIntervalSince(startedAt)) }
+    var isExpired: Bool { remaining <= 0 }
+
+    func check(host: String) throws {
+        if isExpired {
+            throw ESignSourceError.timeout(host)
+        }
+    }
+}
+
 enum ESignLoader {
 
     static let userAgent = "LiveContainer-ESignSource/2.0 (iPhone; iOS)"
@@ -166,8 +189,11 @@ enum ESignLoader {
         }
 
         let udid = option.deviceIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Overall budget for the whole dance, checked before each pass.
+        let deadline = ESignRequestDeadline(budget: option.unlockTimeout)
 
         // 1st pass: plain catalog.
+        try deadline.check(host: host)
         let plainData = try await fetch(url: url, option: option)
         let plainSource = try await parseOffMain(plainData, url)
         // A web catalog / external installer source never exposes apps: leave it
@@ -189,6 +215,7 @@ enum ESignLoader {
 
         // 2nd pass: restore the unlock with the device UDID only.
         if !udid.isEmpty {
+            try deadline.check(host: host)
             do {
                 let restored = try await loadWithUDID(url: url, udid: udid, option: option)
                 if isUnlocked(restored.source) {
@@ -209,6 +236,7 @@ enum ESignLoader {
             throw ESignSourceError.unlockDeviceUDIDRequired
         }
         let unlockEndpoint = plainSource.unlockURL ?? url
+        try deadline.check(host: host)
         let message = try await redeemCode(endpoint: unlockEndpoint, udid: udid, code: code, option: option)
         do {
             let redeemed = try await loadWithUDID(url: url, udid: udid, option: option)
