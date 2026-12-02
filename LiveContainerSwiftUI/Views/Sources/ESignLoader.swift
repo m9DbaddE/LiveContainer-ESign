@@ -105,7 +105,7 @@ enum ESignLoader {
     }
 
     static func isUnlocked(_ source: ESignSource) -> Bool {
-        source.apps.contains { ($0.downloadURL?.absoluteString.isEmpty == false) && !$0.isLocked }
+        source.hasDownloadableApps
     }
 
     /// Re-validates a stored UDID without redeeming anything.

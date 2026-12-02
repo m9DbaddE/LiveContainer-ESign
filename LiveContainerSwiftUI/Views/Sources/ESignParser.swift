@@ -249,7 +249,10 @@ enum ESignParser {
             unlockURL: firstURL(root, Keys.unlockURL, base: sourceURL),
             payURL: firstURL(root, Keys.payURL, base: sourceURL),
             announcement: announcement,
-            apps: apps
+            apps: apps,
+            availableAppCount: apps.reduce(0) { $0 + ((($1.downloadURL != nil) && !$1.isLocked) ? 1 : 0) },
+            paidAppCount: apps.reduce(0) { $0 + ($1.isPaid ? 1 : 0) },
+            lockedAppCount: apps.reduce(0) { $0 + ($1.isLocked ? 1 : 0) }
         )
     }
 

@@ -208,10 +208,15 @@ struct ESignSource: Identifiable, Hashable, Sendable {
     var payURL: URL?
     var announcement: ESignAnnouncement?
     var apps: [ESignApp]
+    /// Precomputed during parsing: walking `apps` on every SwiftUI body pass is
+    /// far too expensive for catalogs with tens of thousands of entries.
+    var availableAppCount: Int = 0
+    var paidAppCount: Int = 0
+    var lockedAppCount: Int = 0
 
     /// True when the source was recognised as an ESign / QNQ style source
     /// (i.e. it carries at least one app with download info).
-    var isESignStyle: Bool { !apps.isEmpty }
+    var isESignStyle: Bool { availableAppCount > 0 }
 
     var categoriesInUse: [ESignCategory] {
         var seen = Set<ESignCategory>()
@@ -224,8 +229,9 @@ struct ESignSource: Identifiable, Hashable, Sendable {
         return order.filter { seen.contains($0) }
     }
 
-    var hasPaidApps: Bool { apps.contains { $0.isPaid } }
-    var hasLockedApps: Bool { apps.contains { $0.isLocked } }
+    var hasPaidApps: Bool { paidAppCount > 0 }
+    var hasLockedApps: Bool { lockedAppCount > 0 }
+    var hasDownloadableApps: Bool { availableAppCount > 0 }
 
     func apps(category: ESignCategory, price: ESignPriceFilter, query: String) -> [ESignApp] {
         apps.filter { app in

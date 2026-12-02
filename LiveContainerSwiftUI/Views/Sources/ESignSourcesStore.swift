@@ -81,8 +81,8 @@ final class ESignSourcesStore: ObservableObject {
 
         var isLocked: Bool {
             if unlockRecord != nil { return false }
-            guard let source, !source.apps.isEmpty else { return needsUnlock }
-            return !source.apps.contains { ($0.downloadURL?.absoluteString.isEmpty == false) && !$0.isLocked }
+            guard let source else { return needsUnlock }
+            return !source.hasDownloadableApps
         }
 
         static func == (lhs: Entry, rhs: Entry) -> Bool {
