@@ -293,7 +293,7 @@ struct ESignSourceCardView: View {
     private var appList: some View {
         let items = apps
         let visibleCount = min(entry.visibleCount, items.count)
-        return VStack(spacing: 10) {
+        return LazyVStack(spacing: 10) {
             if items.isEmpty {
                 Text(entry.categorySelection == .all && entry.priceSelection == .all
                      ? "lc.sources.no_apps".loc
@@ -311,13 +311,28 @@ struct ESignSourceCardView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if visibleCount < items.count {
-                    HStack {
-                        Spacer()
-                        ProgressView().controlSize(.small)
-                        Spacer()
+                    // Visible button as a fallback, plus automatic loading when the
+                    // row scrolls into view. The id makes SwiftUI recreate it after
+                    // every page so onAppear fires again for the next page.
+                    Button(action: onLoadMore) {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                            Text("lc.sources.load_more".loc)
+                            Text("(+\(min(ESignSourcesStore.pageSize, items.count - visibleCount)))")
+                                .font(.caption2)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 12)
+                            .fill(Color(uiColor: UIColor.tertiarySystemFill)))
                     }
-                    .frame(height: 32)
-                    .onAppear(perform: onLoadMore)
+                    .buttonStyle(.plain)
+                    .id("load-more-\(visibleCount)-\(items.count)")
+                    .onAppear {
+                        // Defer one turn of the run loop: mutating the store while the
+                        // view is being built is what silently dropped the update.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: onLoadMore)
+                    }
                 }
             }
         }
