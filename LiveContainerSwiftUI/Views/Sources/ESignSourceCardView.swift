@@ -671,7 +671,8 @@ struct ESignAppRowView: View {
                         ESignBadge(text: "lc.sources.locked".loc, color: .orange)
                     }
                     if app.isPaid {
-                        ESignBadge(text: "lc.sources.filter_paid".loc, color: .pink)
+                        ESignBadge(text: (app.isPaidBySource ? "lc.sources.filter_paid_section" : "lc.sources.filter_paid").loc,
+                                   color: .pink)
                     }
                     if app.category != .all {
                         ESignBadge(text: app.category.titleKey.loc, color: .blue)

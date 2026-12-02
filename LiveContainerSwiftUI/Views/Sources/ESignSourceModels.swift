@@ -2,7 +2,7 @@
 //  ESignSourceModels.swift
 //  LiveContainerSwiftUI
 //
-//  ESign (轻松签 / 全能签 / QNQ) style software source support.
+//  ESign (轻松�?/ 全能�?/ QNQ) style software source support.
 //  The data model, field aliasing and unlock semantics mirror the
 //  ESign-compatible source implementation that ships in SideKite 2.x.
 //
@@ -148,8 +148,11 @@ struct ESignApp: Identifiable, Hashable, Sendable {
     var permissions: String?
     var category: ESignCategory
     var isPaid: Bool
+    /// Reference `SourceAppDisplayItem.isPaidBySource`: the source itself marked this
+    /// row as paid (as opposed to a price derived one).
+    var isPaidBySource: Bool = false
     var isLocked: Bool
-    /// Mirrors `isLanZouCloud`: the download goes through a LanZou (蓝奏云) share
+    /// Mirrors `isLanZouCloud`: the download goes through a LanZou (蓝奏�? share
     /// page, which cannot be fetched with a plain URLSession request.
     var isLanZouCloud: Bool = false
     /// URL the user can open to buy / fetch an unlock code for this app.

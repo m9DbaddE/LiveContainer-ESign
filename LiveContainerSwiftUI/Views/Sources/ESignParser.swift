@@ -4,7 +4,7 @@
 //
 //  Tolerant catalog parser for ESign style sources.
 //
-//  ESign / 轻松签 / 全能签 sources come in a wide range of shapes:
+//  ESign / 轻松�?/ 全能�?sources come in a wide range of shapes:
 //  * plain JSON documents, plist documents or arrays of apps
 //  * nested containers (`apps`, `applist`, `data`, `list`, `items`, ...)
 //  * base64 / hex AES encrypted QNQ payloads
@@ -228,7 +228,7 @@ enum ESignParser {
                 if let string = dict[key] as? String {
                     let lowered = string.lowercased()
                     if lowered.contains("unlock") || lowered.contains("解锁") || lowered.contains("授权")
-                        || lowered.contains("验证码") || lowered.contains("卡密") {
+                        || lowered.contains("验证�?) || lowered.contains("卡密") {
                         return true
                     }
                 }
@@ -477,6 +477,7 @@ enum ESignParser {
             permissions: firstString(dict, Keys.permissions),
             category: ESignCategory.match(categoryRaw),
             isPaid: isPaid,
+            isPaidBySource: isPaid,
             isLocked: isLocked,
             isLanZouCloud: isLanZouCloud,
             payURL: firstURL(dict, Keys.payURL, base: sourceURL),
@@ -624,8 +625,8 @@ enum ESignParser {
         if let number = value as? NSNumber { return number.boolValue }
         if let string = value as? String {
             let lowered = string.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if ["1", "true", "yes", "y", "是", "付费", "收费", "locked", "lock"].contains(lowered) { return true }
-            if ["0", "false", "no", "n", "否", "免费", "free", "unlocked"].contains(lowered) { return false }
+            if ["1", "true", "yes", "y", "�?, "付费", "收费", "locked", "lock"].contains(lowered) { return true }
+            if ["0", "false", "no", "n", "�?, "免费", "free", "unlocked"].contains(lowered) { return false }
         }
         return nil
     }
