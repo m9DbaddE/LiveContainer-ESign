@@ -2,9 +2,8 @@
 //  ESignSourcesView.swift
 //  LiveContainerSwiftUI
 //
-//  The software source hub. Layout, wording and interaction model replicate the
-//  ESign-compatible source UI: source cards with header + announcement +
-//  category chips + price filter + app banners, plus the unlock entry points.
+//  The software source hub: source cards with announcement, built-in category and
+//  price filters, dynamic pagination and the UDID/unlock entry points.
 //
 
 import SwiftUI
@@ -13,7 +12,7 @@ import Foundation
 
 struct ESignSourcesView: View {
 
-    @StateObject private var store = ESignSourcesStore()
+    @ObservedObject private var store = ESignSourcesStore.shared
 
     @EnvironmentObject private var sharedModel: SharedModel
 
@@ -23,10 +22,11 @@ struct ESignSourcesView: View {
     @State private var detailApp: ESignApp?
     @State private var showingFilterSheet = false
     @State private var showingSortSheet = false
+    @State private var showingManage = false
+    @State private var showingDeviceSheet = false
     @State private var pendingRemoval: ESignSourcesStore.Entry?
     @State private var errorMessage: String?
     @State private var showingBrowseAll = false
-    @State private var showingManage = false
     @State private var isViewAppeared = false
     @State private var installNotice: ESignApp?
 
@@ -61,13 +61,16 @@ struct ESignSourcesView: View {
         .sheet(isPresented: $showingSortSheet) {
             ESignSortSheet(store: store, isPresented: $showingSortSheet)
         }
+        .sheet(isPresented: $showingManage) {
+            ESignManageSourcesSheet(store: store, isPresented: $showingManage)
+        }
+        .sheet(isPresented: $showingDeviceSheet) {
+            ESignDeviceSheet(store: store, isPresented: $showingDeviceSheet)
+        }
         .sheet(isPresented: $showingBrowseAll) {
             ESignAllSourcesAppsView(store: store, isPresented: $showingBrowseAll) { app in
                 install(app: app)
             }
-        }
-        .sheet(isPresented: $showingManage) {
-            ESignManageSourcesSheet(store: store, isPresented: $showingManage)
         }
         .alert("lc.common.error".loc, isPresented: Binding(
             get: { errorMessage != nil },
@@ -153,17 +156,14 @@ struct ESignSourcesView: View {
                             onRemove: { pendingRemoval = entry },
                             onInstall: { app in install(app: app) },
                             onSelectApp: { app in detailApp = app },
-                            onToggleExpand: { store.toggleExpanded(entry.id) }
+                            onToggleExpand: { store.toggleExpanded(entry.id) },
+                            onLoadMore: { store.loadMore(for: entry.id) }
                         )
                         .padding(.horizontal)
                     }
-                    recommendedSection
                 }
             }
             .padding(.vertical)
-        }
-        .refreshable {
-            await store.refreshAllSources()
         }
     }
 
@@ -252,49 +252,6 @@ struct ESignSourcesView: View {
         .padding(.horizontal)
     }
 
-    private var recommendedSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("lc.sources.recommended".loc)
-                .font(.headline)
-                .padding(.horizontal)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(ESignSourcesStore.recommendedSources) { item in
-                        Button {
-                            Task {
-                                if let error = await store.addSource(urlString: item.url) {
-                                    errorMessage = error
-                                }
-                            }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(item.name)
-                                    .font(.subheadline).bold()
-                                    .foregroundStyle(.primary)
-                                Text(item.url)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                if let notes = item.notes {
-                                    Text(notes.loc)
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .padding(12)
-                            .frame(width: 240, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 16)
-                                .fill(Color(uiColor: UIColor.secondarySystemBackground)))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal)
-            }
-        }
-        .padding(.top, 8)
-    }
-
     // MARK: - Toolbar
 
     @ToolbarContentBuilder
@@ -312,6 +269,11 @@ struct ESignSourcesView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
+                Button {
+                    showingDeviceSheet = true
+                } label: {
+                    Label("lc.sources.device_udid".loc, systemImage: "iphone.gen3")
+                }
                 Button {
                     showingManage = true
                 } label: {
@@ -411,5 +373,66 @@ struct ESignStatChip: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(Capsule().fill(Color(uiColor: UIColor.secondarySystemBackground)))
+    }
+}
+
+// MARK: - Device UDID sheet
+
+struct ESignDeviceSheet: View {
+    @ObservedObject var store: ESignSourcesStore
+    @Binding var isPresented: Bool
+
+    @State private var udid: String = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    TextField("lc.sources.device_udid_placeholder".loc, text: $udid)
+                        .autocapitalization(.allCharacters)
+                        .disableAutocorrection(true)
+                        .textContentType(.none)
+                        .focused($focused)
+                        .font(.system(.footnote, design: .monospaced))
+                    if !udid.isEmpty {
+                        Button {
+                            UIPasteboard.general.string = udid
+                        } label: {
+                            Label("lc.sources.copy_udid".loc, systemImage: "doc.on.doc")
+                        }
+                    }
+                    Button(role: .destructive) {
+                        udid = ""
+                    } label: {
+                        Text("lc.sources.clear_udid".loc)
+                    }
+                } header: {
+                    Text("lc.sources.device_udid".loc)
+                } footer: {
+                    Text("lc.sources.device_udid_hint".loc)
+                        .font(.caption2)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("lc.sources.device_udid".loc)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("lc.common.cancel".loc) { isPresented = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("lc.common.save".loc) {
+                        store.updateDeviceUDID(udid)
+                        isPresented = false
+                    }
+                }
+            }
+            .onAppear {
+                udid = store.deviceUDID
+                focused = udid.isEmpty
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
     }
 }

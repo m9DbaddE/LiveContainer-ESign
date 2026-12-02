@@ -202,6 +202,10 @@ struct ESignSource: Identifiable, Hashable, Sendable {
     var headerURL: URL?
     var tintColorHex: String?
     var websiteURL: URL?
+    /// Endpoint that validates an unlock code (`unlockURL` in ESign sources).
+    var unlockURL: URL?
+    /// Purchase / recharge page advertised by the source.
+    var payURL: URL?
     var announcement: ESignAnnouncement?
     var apps: [ESignApp]
 
@@ -266,6 +270,8 @@ enum ESignSourceError: LocalizedError, Equatable {
     case fakeIP(String)
     case locked
     case unlockRequired
+    case unlockDeviceUDIDRequired
+    case restoreUnlockFailed
     case invalidCode
     case codeAlreadyUsed
     case unlockTimeout
@@ -287,6 +293,8 @@ enum ESignSourceError: LocalizedError, Equatable {
         case .fakeIP: return "lc.sources.err_vpn_fake_ip %@"
         case .locked: return "lc.sources.locked"
         case .unlockRequired: return "lc.sources.unlock_device_udid_required"
+        case .unlockDeviceUDIDRequired: return "lc.sources.unlock_device_udid_required"
+        case .restoreUnlockFailed: return "lc.sources.restore_unlock_failed"
         case .invalidCode: return "lc.sources.code_invalid"
         case .codeAlreadyUsed: return "lc.sources.code_used"
         case .unlockTimeout: return "lc.sources.unlock_timeout"
@@ -319,8 +327,10 @@ enum ESignSourceError: LocalizedError, Equatable {
             return "lc.sources.err_vpn_fake_ip %@".localizeWithFormat(host)
         case .locked:
             return "lc.sources.locked".loc
-        case .unlockRequired:
+        case .unlockRequired, .unlockDeviceUDIDRequired:
             return "lc.sources.unlock_device_udid_required".loc
+        case .restoreUnlockFailed:
+            return "lc.sources.restore_unlock_failed".loc
         case .invalidCode:
             return "lc.sources.code_invalid".loc
         case .codeAlreadyUsed:

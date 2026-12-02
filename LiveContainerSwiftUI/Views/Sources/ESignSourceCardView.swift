@@ -2,8 +2,9 @@
 //  ESignSourceCardView.swift
 //  LiveContainerSwiftUI
 //
-//  One source card: header, announcement, built-in category filter, price
-//  filter and the app banner list. Layout follows the reference source UI.
+//  One source card: header, announcement, built-in category filter, price filter
+//  and the paginated app banner list (rows are only materialised as the user
+//  scrolls).
 //
 
 import SwiftUI
@@ -21,6 +22,7 @@ struct ESignSourceCardView: View {
     var onInstall: (ESignApp) -> Void
     var onSelectApp: (ESignApp) -> Void
     var onToggleExpand: () -> Void
+    var onLoadMore: () -> Void
 
     private var apps: [ESignApp] {
         store.sortedApps(for: entry)
@@ -46,7 +48,7 @@ struct ESignSourceCardView: View {
             }
             if let error = entry.error {
                 errorBlock(error)
-            } else if entry.isExpanded || !store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            } else if entry.isExpanded || isSearching {
                 appList
             } else if entry.isLoading {
                 HStack(spacing: 8) {
@@ -59,6 +61,10 @@ struct ESignSourceCardView: View {
         }
     }
 
+    private var isSearching: Bool {
+        !store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     // MARK: - Header
 
     private var header: some View {
@@ -69,7 +75,7 @@ struct ESignSourceCardView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(width: 12)
-                    ESignRemoteIcon(url: entry.iconURL, size: 38, cornerRadius: 9)
+                    ESignRemoteIcon(url: entry.iconURL, fallbackName: entry.displayName, size: 38, cornerRadius: 9)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.displayName)
                             .font(.system(.title3).bold())
@@ -134,7 +140,7 @@ struct ESignSourceCardView: View {
             HStack(spacing: 6) {
                 Image(systemName: "megaphone.fill")
                     .font(.caption)
-                Text((announcement.title?.isEmpty == false ? announcement.title! : "lc.sources.announcement".loc))
+                Text(announcement.title?.isEmpty == false ? announcement.title! : "lc.sources.announcement".loc)
                     .font(.caption).bold()
                 Spacer()
                 if let date = announcement.date {
@@ -144,6 +150,7 @@ struct ESignSourceCardView: View {
             }
             Text(announcement.content)
                 .font(.caption)
+                .lineLimit(8)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Color.orange)
@@ -156,12 +163,12 @@ struct ESignSourceCardView: View {
 
     private var showsCategoryFilter: Bool {
         guard let source = entry.source else { return false }
-        return source.isESignStyle && !source.apps.isEmpty
+        return !source.apps.isEmpty
     }
 
     private var showsPriceFilter: Bool {
         guard let source = entry.source, showsCategoryFilter else { return false }
-        return source.hasPaidApps || source.apps.contains { $0.isLocked }
+        return source.hasPaidApps || source.hasLockedApps
     }
 
     private var categoryChips: some View {
@@ -257,10 +264,11 @@ struct ESignSourceCardView: View {
             .fill(Color(uiColor: UIColor.secondarySystemBackground)))
     }
 
-    // MARK: - App list
+    // MARK: - App list (dynamic pagination)
 
     private var appList: some View {
         let items = apps
+        let visibleCount = min(entry.visibleCount, items.count)
         return VStack(spacing: 10) {
             if items.isEmpty {
                 Text(entry.categorySelection == .all && entry.priceSelection == .all
@@ -270,21 +278,28 @@ struct ESignSourceCardView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                let visible = Array(items.prefix(50))
-                ForEach(visible) { app in
+                ForEach(items.prefix(visibleCount)) { app in
                     ESignAppRowView(app: app, onInstall: { onInstall(app) })
                         .onTapGesture { onSelectApp(app) }
                 }
-                if items.count > 50 {
-                    Text("lc.sources.showing_count %@ %@".localizeWithFormat("\(visible.count)", "\(items.count)"))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                Text("lc.sources.showing_count %@ %@".localizeWithFormat("\(visibleCount)", "\(items.count)"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if visibleCount < items.count {
+                    HStack {
+                        Spacer()
+                        ProgressView().controlSize(.small)
+                        Spacer()
+                    }
+                    .frame(height: 32)
+                    .onAppear(perform: onLoadMore)
                 }
             }
         }
     }
-static var dateFormatter: DateFormatter {
+
+    static var dateFormatter: DateFormatter {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter
@@ -322,10 +337,11 @@ struct ESignChip: View {
     }
 }
 
-// MARK: - Remote icon
+// MARK: - Remote icon (with generated fallback)
 
 struct ESignRemoteIcon: View {
     let url: URL?
+    var fallbackName: String = ""
     var size: CGFloat = 60
     var cornerRadius: CGFloat = 12
 
@@ -352,13 +368,36 @@ struct ESignRemoteIcon: View {
         )
     }
 
+    /// Sources in the wild ship entries without an icon URL. Instead of a generic
+    /// placeholder, draw a stable coloured tile with the first character, mirroring
+    /// the reference client's generated artwork.
     private var placeholder: some View {
-        ZStack {
-            Color(uiColor: UIColor.secondarySystemBackground)
-            Image(systemName: "app.dashed")
-                .font(.system(size: size * 0.4))
-                .foregroundStyle(.secondary)
+        let letter = Self.initial(for: fallbackName)
+        let colors = Self.gradient(for: fallbackName.isEmpty ? "LiveContainer" : fallbackName)
+        return ZStack {
+            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+            Text(letter)
+                .font(.system(size: size * 0.42, weight: .semibold, design: .rounded))
+                .foregroundColor(.white.opacity(0.95))
+                .shadow(color: .black.opacity(0.15), radius: 1, y: 1)
         }
+    }
+
+    static func initial(for name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = trimmed.first else { return "?" }
+        return String(first).uppercased()
+    }
+
+    static func gradient(for name: String) -> [Color] {
+        var hash: UInt32 = 2166136261
+        for byte in name.utf8 {
+            hash = (hash ^ UInt32(byte)) &* 16777619
+        }
+        let hue = Double(hash % 360) / 360.0
+        let base = Color(hue: hue, saturation: 0.55, brightness: 0.72)
+        let darker = Color(hue: hue, saturation: 0.65, brightness: 0.55)
+        return [base, darker]
     }
 }
 
@@ -370,7 +409,7 @@ struct ESignAppRowView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            ESignRemoteIcon(url: app.iconURL, size: 58, cornerRadius: 13)
+            ESignRemoteIcon(url: app.iconURL, fallbackName: app.name, size: 58, cornerRadius: 13)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {

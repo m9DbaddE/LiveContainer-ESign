@@ -2,9 +2,8 @@
 //  ESignSourcesStore.swift
 //  LiveContainerSwiftUI
 //
-//  Source list state: persistence, refresh pipeline, per-source filters and
-//  unlock lifecycle. Mirrors the behaviour of the reference ESign source
-//  manager (memory cache + disk cache + unlock restore).
+//  Source list state: persistence, refresh pipeline, pagination, sorting and the
+//  unlock lifecycle (UDID typed by the user, optional unlock code).
 //
 
 import Foundation
@@ -35,6 +34,12 @@ enum ESignUnlockState: Equatable, Sendable {
 @MainActor
 final class ESignSourcesStore: ObservableObject {
 
+    static let shared = ESignSourcesStore()
+
+    /// How many app rows are materialised per source before scrolling extends it.
+    static let initialPageSize = 30
+    static let pageSize = 30
+
     struct Entry: Identifiable, Hashable {
         var id: String { stored.url }
 
@@ -48,9 +53,9 @@ final class ESignSourcesStore: ObservableObject {
         var isExpanded: Bool = false
         var unlockRecord: ESignUnlockRecord?
         var unlockState: ESignUnlockState = .idle
-        /// True when the last refresh reported that the source needs unlocking.
         var needsUnlock: Bool = false
-        /// Non nil while a refresh is running, 0...1
+        /// Rows currently rendered for this source (dynamic pagination).
+        var visibleCount: Int = ESignSourcesStore.initialPageSize
         var refreshProgress: Double?
 
         var url: URL? { URL(string: stored.url) }
@@ -75,9 +80,9 @@ final class ESignSourcesStore: ObservableObject {
         var appCount: Int { source?.apps.count ?? 0 }
 
         var isLocked: Bool {
-            if unlockRecord?.isUsable == true { return false }
-            guard let source, !source.apps.isEmpty else { return unlockRecord != nil }
-            return source.apps.allSatisfy { $0.downloadURL == nil || $0.isLocked }
+            if unlockRecord != nil { return false }
+            guard let source, !source.apps.isEmpty else { return needsUnlock }
+            return !source.apps.contains { ($0.downloadURL?.absoluteString.isEmpty == false) && !$0.isLocked }
         }
 
         static func == (lhs: Entry, rhs: Entry) -> Bool {
@@ -90,6 +95,7 @@ final class ESignSourcesStore: ObservableObject {
                 && lhs.isExpanded == rhs.isExpanded
                 && lhs.unlockState == rhs.unlockState
                 && lhs.needsUnlock == rhs.needsUnlock
+                && lhs.visibleCount == rhs.visibleCount
                 && lhs.refreshProgress == rhs.refreshProgress
         }
 
@@ -102,30 +108,31 @@ final class ESignSourcesStore: ObservableObject {
     @Published var isRefreshingAll = false
     /// Number of sources that failed during the last "refresh all" pass.
     @Published var lastRefreshFailureCount = 0
-    @Published var searchQuery = ""
-    @Published var sortMode: ESignSortMode = .name
+    @Published var searchQuery = "" {
+        didSet { if oldValue != searchQuery { resetPagination() } }
+    }
+    /// Default ordering: release date, oldest first ("先发布的在前"); the user can
+    /// switch the mode and the direction in the sort sheet.
+    @Published var sortMode: ESignSortMode = .date
     @Published var sortAscending = true
-    @Published var browseAllApps = false
     @Published var browseCategory: ESignCategory = .all
     @Published var browsePrice: ESignPriceFilter = .all
+    /// Device UDID typed by the user. Empty by default - nothing is pre-filled.
+    @Published var deviceUDID: String = ""
 
     private let storeFileName = "ESignSources.json"
     private let cacheDirectoryName = "ESignSourceCache"
     private let defaultsKey = "LCEsignSourceList"
+    private static let deviceUDIDAccount = "deviceUDID.v1"
     private var hasLoaded = false
+    private var memoryCache: [String: ESignSource] = [:]
+    private var sortedCache: [String: (key: String, apps: [ESignApp])] = [:]
+    private var allAppsCache: (key: String, apps: [ESignApp])?
 
-    static let recommendedSources: [ESignRecommendedSource] = [
-        ESignRecommendedSource(
-            name: "全能签 / QNQ Style Source",
-            url: "https://example.com/qnq_source.json",
-            notes: "lc.sources.recommended.qnq"
-        ),
-        ESignRecommendedSource(
-            name: "ESign Style Source",
-            url: "https://example.com/esign_source.json",
-            notes: "lc.sources.recommended.esign"
-        )
-    ]
+    init() {
+        deviceUDID = ESignKeychain.load(account: Self.deviceUDIDAccount)
+            .flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
 
     // MARK: - Loading
 
@@ -146,13 +153,31 @@ final class ESignSourcesStore: ObservableObject {
         for index in entries.indices {
             let urlString = entries[index].stored.url
             entries[index].unlockRecord = unlockRecord(for: urlString)
-            if let url = URL(string: urlString), let data = cachedData(for: url),
-               let cached = try? ESignParser.parse(data: data, sourceURL: url) {
-                entries[index].source = cached
+            if let url = URL(string: urlString) {
+                if let cached = memoryCache[urlString] {
+                    entries[index].source = cached
+                } else if let data = cachedData(for: url) {
+                    // Parsing 20k+ entries takes a while: keep it off the main
+                    // thread so switching to the sources tab never stalls.
+                    scheduleCachedParse(data: data, url: url, entryID: urlString)
+                }
             }
-            if entries[index].unlockRecord?.isUsable == true {
+            if entries[index].unlockRecord != nil {
                 entries[index].unlockState = .unlocked
             }
+        }
+    }
+
+    private func scheduleCachedParse(data: Data, url: URL, entryID: String) {
+        Task { [weak self] in
+            let parsed = try? await Task.detached(priority: .userInitiated) {
+                try ESignParser.parse(data: data, sourceURL: url)
+            }.value
+            guard let self, let parsed else { return }
+            self.memoryCache[entryID] = parsed
+            guard let index = self.entries.firstIndex(where: { $0.id == entryID }) else { return }
+            self.entries[index].source = parsed
+            self.entries[index].lastUpdated = Date()
         }
     }
 
@@ -160,7 +185,6 @@ final class ESignSourcesStore: ObservableObject {
         Entry(stored: stored)
     }
 
-    /// Imports sources registered by the previous (AltStore style) store.
     private func migrateLegacySources() {
         let legacy = UserDefaults.standard.array(forKey: "LCAltStoreSourceURLs") as? [String] ?? []
         guard !legacy.isEmpty else { return }
@@ -187,14 +211,7 @@ final class ESignSourcesStore: ObservableObject {
     }
 
     private func persist() {
-        let stored = entries.map { entry -> ESignStoredSource in
-            var value = entry.stored
-            if let source = entry.source, (value.customName ?? "").isEmpty {
-                value.customName = nil
-                _ = source
-            }
-            return value
-        }
+        let stored = entries.map { $0.stored }
         if let data = try? JSONEncoder().encode(stored) {
             try? data.write(to: storeFileURL(), options: .atomic)
             UserDefaults.standard.set(data, forKey: defaultsKey)
@@ -206,6 +223,18 @@ final class ESignSourcesStore: ObservableObject {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         return documents.appendingPathComponent(storeFileName)
+    }
+
+    // MARK: - Device UDID
+
+    func updateDeviceUDID(_ value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        deviceUDID = trimmed
+        if trimmed.isEmpty {
+            ESignKeychain.delete(account: Self.deviceUDIDAccount)
+        } else {
+            ESignKeychain.save(Data(trimmed.utf8), account: Self.deviceUDIDAccount)
+        }
     }
 
     // MARK: - Mutations
@@ -253,6 +282,7 @@ final class ESignSourcesStore: ObservableObject {
         if let url = URL(string: entries[index].stored.url) {
             removeCache(for: url)
         }
+        memoryCache.removeValue(forKey: id)
         clearUnlock(urlString: entries[index].stored.url)
         entries.remove(at: index)
         resortOrder()
@@ -296,17 +326,36 @@ final class ESignSourcesStore: ObservableObject {
     func setCategory(_ category: ESignCategory, for id: String) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         entries[index].categorySelection = category
+        entries[index].visibleCount = Self.initialPageSize
+        invalidateSortedCaches()
     }
 
     func setPriceFilter(_ filter: ESignPriceFilter, for id: String) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         entries[index].priceSelection = filter
+        entries[index].visibleCount = Self.initialPageSize
+        invalidateSortedCaches()
     }
 
     func clearFilters(for id: String) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         entries[index].categorySelection = .all
         entries[index].priceSelection = .all
+        entries[index].visibleCount = Self.initialPageSize
+    }
+
+    /// Extends the rendered window of one source (infinite scrolling).
+    func loadMore(for id: String) {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        let total = sortedApps(for: entries[index]).count
+        guard entries[index].visibleCount < total else { return }
+        entries[index].visibleCount = min(entries[index].visibleCount + Self.pageSize, total)
+    }
+
+    func resetPagination() {
+        for index in entries.indices {
+            entries[index].visibleCount = Self.initialPageSize
+        }
     }
 
     private func resortOrder() {
@@ -348,14 +397,14 @@ final class ESignSourcesStore: ObservableObject {
         }
         entries[index].isLoading = true
         entries[index].refreshProgress = 0.05
-        let unlockCode = entries[index].unlockRecord?.isUsable == true ? entries[index].unlockRecord?.code : nil
-        let option = ESignRequestOption(unlockCode: unlockCode,
-                                        deviceIdentifier: ESignDeviceIdentity.shared.identifier)
-
+        let option = ESignRequestOption(unlockCode: entries[index].unlockRecord?.code,
+                                        deviceIdentifier: deviceUDID)
         do {
             let result = try await ESignLoader.load(url: url, option: option)
             guard let current = entries.firstIndex(where: { $0.id == id }) else { return }
             entries[current].source = result.source
+            memoryCache[id] = result.source
+            invalidateSortedCaches()
             entries[current].error = nil
             entries[current].lastUpdated = Date()
             entries[current].isLoading = false
@@ -363,6 +412,9 @@ final class ESignSourcesStore: ObservableObject {
             entries[current].needsUnlock = false
             if result.unlocked {
                 entries[current].unlockState = .unlocked
+                saveUnlockRecord(ESignUnlockRecord(code: entries[current].unlockRecord?.code,
+                                                   unlockedAt: Date(), expiresAt: nil),
+                                 for: entries[current].stored.url)
             }
             storeCache(result.data, for: url)
         } catch {
@@ -371,10 +423,15 @@ final class ESignSourcesStore: ObservableObject {
             entries[current].refreshProgress = nil
             let message = (error as? ESignSourceError)?.errorDescription ?? error.localizedDescription
             entries[current].error = message
-            if let sourceError = error as? ESignSourceError, case .unlockRequired = sourceError {
-                entries[current].unlockState = .idle
-                entries[current].needsUnlock = true
-                entries[current].error = nil
+            if let sourceError = error as? ESignSourceError {
+                switch sourceError {
+                case .unlockRequired, .unlockDeviceUDIDRequired, .restoreUnlockFailed:
+                    entries[current].unlockState = .idle
+                    entries[current].needsUnlock = true
+                    entries[current].error = nil
+                default:
+                    break
+                }
             }
         }
     }
@@ -395,6 +452,7 @@ final class ESignSourcesStore: ObservableObject {
         if let index = entries.firstIndex(where: { $0.stored.url == urlString }) {
             entries[index].unlockRecord = record
             entries[index].unlockState = .unlocked
+            entries[index].needsUnlock = false
             entries[index].error = nil
         }
     }
@@ -421,21 +479,24 @@ final class ESignSourcesStore: ObservableObject {
         }
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "lc.sources.code_invalid".loc }
+        guard !deviceUDID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return "lc.sources.unlock_device_udid_required".loc
+        }
 
         entries[index].unlockState = .unlocking
         entries[index].refreshProgress = 0.1
-        let option = ESignRequestOption(unlockCode: trimmed,
-                                        deviceIdentifier: ESignDeviceIdentity.shared.identifier)
+        let option = ESignRequestOption(unlockCode: trimmed, deviceIdentifier: deviceUDID)
         do {
             let result = try await ESignLoader.load(url: url, option: option)
             guard let current = entries.firstIndex(where: { $0.id == id }) else { return nil }
             entries[current].source = result.source
+            memoryCache[id] = result.source
             entries[current].error = nil
             entries[current].lastUpdated = Date()
             entries[current].refreshProgress = nil
             entries[current].needsUnlock = false
-            let record = ESignUnlockRecord(code: trimmed, unlockedAt: Date(), expiresAt: nil)
-            saveUnlockRecord(record, for: entries[current].stored.url)
+            saveUnlockRecord(ESignUnlockRecord(code: trimmed, unlockedAt: Date(), expiresAt: nil),
+                             for: entries[current].stored.url)
             storeCache(result.data, for: url)
             return nil
         } catch {
@@ -447,16 +508,39 @@ final class ESignSourcesStore: ObservableObject {
         }
     }
 
-    /// Re-validates a stored unlock record against the source.
+    /// Re-validates the stored UDID against the source (no code needed).
     @discardableResult
     func restoreUnlock(id: String) async -> String? {
-        guard let index = entries.firstIndex(where: { $0.id == id }) else {
+        guard let index = entries.firstIndex(where: { $0.id == id }), let url = entries[index].url else {
             return "lc.sources.error.invalidUrl".loc
         }
-        guard let record = unlockRecord(for: entries[index].stored.url), let code = record.code, !code.isEmpty else {
-            return "lc.sources.restore_unlock_failed".loc
+        guard !deviceUDID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return "lc.sources.unlock_device_udid_required".loc
         }
-        return await unlockSource(id: id, code: code)
+        entries[index].unlockState = .unlocking
+        entries[index].refreshProgress = 0.1
+        let option = ESignRequestOption(unlockCode: entries[index].unlockRecord?.code, deviceIdentifier: deviceUDID)
+        do {
+            let result = try await ESignLoader.restore(url: url, option: option)
+            guard let current = entries.firstIndex(where: { $0.id == id }) else { return nil }
+            entries[current].source = result.source
+            memoryCache[id] = result.source
+            entries[current].error = nil
+            entries[current].lastUpdated = Date()
+            entries[current].refreshProgress = nil
+            entries[current].needsUnlock = false
+            saveUnlockRecord(ESignUnlockRecord(code: entries[current].unlockRecord?.code,
+                                               unlockedAt: Date(), expiresAt: nil),
+                             for: entries[current].stored.url)
+            storeCache(result.data, for: url)
+            return nil
+        } catch {
+            guard let current = entries.firstIndex(where: { $0.id == id }) else { return nil }
+            entries[current].refreshProgress = nil
+            let mapped = (error as? ESignSourceError) ?? .unexpected
+            entries[current].unlockState = .failed(mapped.errorDescription ?? "")
+            return mapped.errorDescription ?? error.localizedDescription
+        }
     }
 
     // MARK: - Derived data
@@ -472,28 +556,37 @@ final class ESignSourcesStore: ObservableObject {
     }
 
     var allApps: [ESignApp] {
-        entries.flatMap { entry -> [ESignApp] in
-            guard let source = entry.source else { return [] }
-            if entry.unlockRecord?.isUsable != true && source.apps.allSatisfy({ $0.downloadURL == nil }) {
-                return []
-            }
-            return source.apps
-        }
+        entries.compactMap { $0.source?.apps }.flatMap { $0 }
     }
 
     func allAppsFiltered() -> [ESignApp] {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = "\(browseCategory.rawValue)|\(browsePrice.rawValue)|\(query)|\(sortMode.rawValue)|\(sortAscending)|\(entries.count)"
+        if let cached = allAppsCache, cached.key == key { return cached.apps }
         let filtered = allApps.filter { app in
             if browseCategory != .all && app.category != browseCategory { return false }
             if browsePrice == .free && app.isPaid { return false }
             if browsePrice == .paid && !app.isPaid { return false }
             return app.matches(query: query)
         }
-        return sortMode.sort(filtered, ascending: sortAscending)
+        let sorted = sortMode.sort(filtered, ascending: sortAscending)
+        allAppsCache = (key, sorted)
+        return sorted
     }
 
+    /// Sorting/filtering 20k+ entries is O(n log n); cache it per entry so
+    /// scrolling only extends the visible window.
     func sortedApps(for entry: Entry) -> [ESignApp] {
-        sortMode.sort(filteredApps(for: entry), ascending: sortAscending)
+        let key = "\(entry.categorySelection.rawValue)|\(entry.priceSelection.rawValue)|\(searchQuery)|\(sortMode.rawValue)|\(sortAscending)|\(entry.source?.apps.count ?? 0)"
+        if let cached = sortedCache[entry.id], cached.key == key { return cached.apps }
+        let sorted = sortMode.sort(filteredApps(for: entry), ascending: sortAscending)
+        sortedCache[entry.id] = (key, sorted)
+        return sorted
+    }
+
+    func invalidateSortedCaches() {
+        sortedCache.removeAll()
+        allAppsCache = nil
     }
 
     // MARK: - Cache

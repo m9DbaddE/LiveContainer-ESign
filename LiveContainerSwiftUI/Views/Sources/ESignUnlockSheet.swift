@@ -2,8 +2,8 @@
 //  ESignUnlockSheet.swift
 //  LiveContainerSwiftUI
 //
-//  Source unlock flow: unlock code entry, device identity display and the
-//  "restore unlock" path that re-validates a stored code.
+//  Unlock flow: the device UDID is typed by the user (empty by default) and can
+//  either redeem an unlock code or restore an existing unlock for that device.
 //
 
 import SwiftUI
@@ -15,18 +15,17 @@ struct ESignUnlockSheet: View {
     let entryID: String
     @Binding var isPresented: Bool
 
+    @State private var udid = ""
     @State private var code = ""
     @State private var isWorking = false
     @State private var errorMessage: String?
     @State private var successMessage: String?
-    @State private var showUDID = false
+    @FocusState private var focus: Field?
+
+    private enum Field { case udid, code }
 
     private var entry: ESignSourcesStore.Entry? {
         store.entries.first { $0.id == entryID }
-    }
-
-    private var deviceIdentifier: String {
-        ESignDeviceIdentity.shared.identifier
     }
 
     var body: some View {
@@ -48,16 +47,44 @@ struct ESignUnlockSheet: View {
                     }
                 } header: {
                     Text("lc.sources.unlock".loc)
+                }
+
+                Section {
+                    TextField("lc.sources.device_udid_placeholder".loc, text: $udid)
+                        .autocapitalization(.allCharacters)
+                        .disableAutocorrection(true)
+                        .textContentType(.none)
+                        .font(.system(.footnote, design: .monospaced))
+                        .focused($focus, equals: .udid)
+                    HStack(spacing: 12) {
+                        Button {
+                            UIPasteboard.general.string = udid
+                        } label: {
+                            Label("lc.sources.copy_udid".loc, systemImage: "doc.on.doc")
+                                .font(.footnote)
+                        }
+                        .buttonStyle(.borderless)
+                        Button {
+                            udid = UIPasteboard.general.string ?? udid
+                        } label: {
+                            Label("lc.sources.paste_udid".loc, systemImage: "doc.on.clipboard")
+                                .font(.footnote)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                } header: {
+                    Text("lc.sources.device_udid".loc)
                 } footer: {
-                    Text("lc.sources.unlock_hint".loc)
+                    Text("lc.sources.device_udid_hint".loc)
                         .font(.caption2)
                 }
 
                 Section {
                     TextField("lc.sources.unlock_code".loc, text: $code)
-                        .autocapitalization(.none)
+                        .autocapitalization(.allCharacters)
                         .disableAutocorrection(true)
                         .textContentType(.oneTimeCode)
+                        .focused($focus, equals: .code)
                     Button {
                         Task { await unlock() }
                     } label: {
@@ -67,35 +94,16 @@ struct ESignUnlockSheet: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .disabled(isWorking || code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(isWorking || code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || udid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } header: {
                     Text("lc.sources.unlock_code".loc)
+                } footer: {
+                    Text("lc.sources.unlock_hint".loc)
+                        .font(.caption2)
                 }
 
                 Section {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("lc.sources.device_udid".loc)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(showUDID ? deviceIdentifier : "••••••••-••••••••")
-                                .font(.system(.footnote, design: .monospaced))
-                                .textSelection(.enabled)
-                        }
-                        Spacer()
-                        Button {
-                            showUDID.toggle()
-                        } label: {
-                            Image(systemName: showUDID ? "eye.slash" : "eye")
-                        }
-                        .buttonStyle(.borderless)
-                        Button {
-                            UIPasteboard.general.string = deviceIdentifier
-                        } label: {
-                            Image(systemName: "doc.on.doc")
-                        }
-                        .buttonStyle(.borderless)
-                    }
                     Button {
                         Task { await restore() }
                     } label: {
@@ -105,22 +113,21 @@ struct ESignUnlockSheet: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .disabled(isWorking)
+                    .disabled(isWorking || udid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if entry?.unlockRecord != nil {
                         Button(role: .destructive) {
                             if let urlString = entry?.stored.url {
                                 store.clearUnlock(urlString: urlString)
                             }
                             code = ""
+                            successMessage = nil
                         } label: {
                             Text("lc.sources.clear_unlock".loc)
                                 .frame(maxWidth: .infinity)
                         }
                     }
-                } header: {
-                    Text("lc.sources.device_udid".loc)
                 } footer: {
-                    Text("lc.sources.unlock_device_udid_required".loc)
+                    Text("lc.sources.restore_unlock_hint".loc)
                         .font(.caption2)
                 }
             }
@@ -138,6 +145,11 @@ struct ESignUnlockSheet: View {
                         .background(RoundedRectangle(cornerRadius: 16)
                             .fill(Color(uiColor: UIColor.secondarySystemBackground)))
                 }
+            }
+            .onAppear {
+                udid = store.deviceUDID
+                code = entry?.unlockRecord?.code ?? ""
+                if udid.isEmpty { focus = .udid }
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
@@ -162,7 +174,15 @@ struct ESignUnlockSheet: View {
         }
     }
 
+    private func persistUDID() {
+        let trimmed = udid.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed != store.deviceUDID {
+            store.updateDeviceUDID(trimmed)
+        }
+    }
+
     private func unlock() async {
+        persistUDID()
         isWorking = true
         defer { isWorking = false }
         if let error = await store.unlockSource(id: entryID, code: code) {
@@ -173,12 +193,9 @@ struct ESignUnlockSheet: View {
     }
 
     private func restore() async {
+        persistUDID()
         isWorking = true
         defer { isWorking = false }
-        if entry?.unlockRecord == nil {
-            errorMessage = "lc.sources.restore_unlock_failed".loc
-            return
-        }
         if let error = await store.restoreUnlock(id: entryID) {
             errorMessage = error
             return

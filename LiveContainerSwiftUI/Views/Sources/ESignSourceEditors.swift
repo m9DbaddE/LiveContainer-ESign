@@ -74,21 +74,6 @@ struct ESignSourceAddSheet: View {
                         .font(.caption2)
                 }
 
-                Section {
-                    ForEach(ESignSourcesStore.recommendedSources) { item in
-                        Button {
-                            urlText = item.url
-                            nameText = item.name
-                        } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(item.name).font(.subheadline).bold()
-                                Text(item.url).font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("lc.sources.recommended".loc)
-                }
             }
             .listStyle(.insetGrouped)
             .navigationTitle("lc.sources.add".loc)
@@ -412,6 +397,7 @@ struct ESignAllSourcesAppsView: View {
     var onInstall: (ESignApp) -> Void
 
     @State private var detailApp: ESignApp?
+    @State private var visibleCount = ESignSourcesStore.initialPageSize
 
     var body: some View {
         NavigationView {
@@ -445,14 +431,29 @@ struct ESignAllSourcesAppsView: View {
 
                 Section {
                     let apps = store.allAppsFiltered()
+                    let visible = Array(apps.prefix(visibleCount))
                     if apps.isEmpty {
                         Text("lc.sources.no_apps_desc".loc)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(apps) { app in
+                        ForEach(visible) { app in
                             ESignAppRowView(app: app, onInstall: { onInstall(app) })
                                 .onTapGesture { detailApp = app }
+                        }
+                        Text("lc.sources.showing_count %@ %@".localizeWithFormat("\(visible.count)", "\(apps.count)"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        if visibleCount < apps.count {
+                            HStack {
+                                Spacer()
+                                ProgressView().controlSize(.small)
+                                Spacer()
+                            }
+                            .frame(height: 32)
+                            .onAppear {
+                                visibleCount = min(visibleCount + ESignSourcesStore.pageSize, apps.count)
+                            }
                         }
                     }
                 } header: {

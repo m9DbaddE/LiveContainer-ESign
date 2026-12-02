@@ -30,7 +30,7 @@ enum ESignParser {
         static let header = ["headerURL", "headerUrl", "header", "banner", "bannerURL", "bannerUrl", "cover"]
         static let tint = ["tintColor", "color", "tint", "themeColor"]
         static let website = ["website", "web", "home", "homepage", "homePage", "site", "link", "sourceURL"]
-        static let announcement = ["announcement", "announcementContent", "news", "notice", "bulletin", "gonggao", "gg"]
+        static let announcement = ["announcement", "announcementContent", "message", "msg", "news", "notice", "bulletin", "gonggao", "gg"]
         static let announcementTitle = ["announcementTitle", "newsTitle", "noticeTitle", "title"]
 
         static let apps = ["apps", "applist", "appList", "applications", "applicationsList", "data", "list", "items",
@@ -65,7 +65,9 @@ enum ESignParser {
         static let isLanZouCloud = ["isLanZouCloud", "lanzou", "isLanzou"]
         static let payURL = ["payURL", "payUrl", "payurl", "pay_url", "paymentURL", "paymentUrl", "payment_url",
                              "buyURL", "buyUrl", "buyurl", "buy_url", "purchaseURL", "purchaseUrl", "purchase_url",
-                             "shopURL", "shopUrl", "shop_url"]
+                             "shopURL", "shopUrl", "shop_url", "rechargeURL", "recharge_url"]
+        static let unlockURL = ["unlockURL", "unlockUrl", "unlockurl", "unlock_url", "verifyURL", "verifyUrl",
+                                "verify_url", "activeURL", "active_url", "authURL", "auth_url"]
         static let codeURL = ["codeURL", "codeUrl", "codeurl", "code_url", "getCodeURL", "getCodeUrl", "get_code_url",
                               "kamiURL", "kamiUrl", "kami_url", "cardURL", "cardUrl", "card_url",
                               "unlockURL", "unlockUrl", "unlock_url", "verifyURL", "verifyUrl", "verify_url"]
@@ -155,9 +157,6 @@ enum ESignParser {
         return false
     }
 
-    /// Upper bound of app entries kept for one source.
-    static let maximumAppCount = 20000
-
     /// Wrappers such as `{"code":200,"data":{"name":...,"applist":[...]}}` keep
     /// the source level metadata one level down. Merge it back to the top so the
     /// card shows the real name / icon / announcement.
@@ -204,6 +203,8 @@ enum ESignParser {
                 headerURL: nil,
                 tintColorHex: nil,
                 websiteURL: nil,
+                unlockURL: nil,
+                payURL: nil,
                 announcement: nil,
                 apps: []
             )
@@ -220,7 +221,7 @@ enum ESignParser {
         var seenKeys = Set<String>()
         // Never render an unbounded catalog: some "all apps" feeds carry tens of
         // thousands of entries and would stall the UI.
-        for appObject in appObjects.prefix(maximumAppCount) {
+        for appObject in appObjects {
             if let app = buildApp(from: appObject, sourceURL: sourceURL, sourceIdentifier: name) {
                 var key = app.bundleIdentifier + "|" + app.version + "|" + (app.downloadURL?.absoluteString ?? "")
                 if key.isEmpty { key = app.name + "|" + app.version }
@@ -245,6 +246,8 @@ enum ESignParser {
             headerURL: firstURL(root, Keys.header, base: sourceURL),
             tintColorHex: firstString(root, Keys.tint),
             websiteURL: firstURL(root, Keys.website, base: sourceURL),
+            unlockURL: firstURL(root, Keys.unlockURL, base: sourceURL),
+            payURL: firstURL(root, Keys.payURL, base: sourceURL),
             announcement: announcement,
             apps: apps
         )

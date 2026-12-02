@@ -243,7 +243,47 @@ do {
     check(ESignParser.needsUnlock(apps: lockedApps), "all locked entries need unlock")
 }
 
+// MARK: - Real aggregated source
+
+log("\n[10] aggregated source fixture (1canmore)")
+do {
+    let url = URL(string: "https://1canmore.cn:5091/appstore")!
+    let data = loadJSON("examples/1canmore-sample.json")
+    let source = try ESignParser.parse(data: data, sourceURL: url)
+
+    expectEqual(source.name, "聚合自签源", "aggregated source name")
+    check(source.announcement?.content.contains("聚合源状态监控") == true, "message parsed as announcement")
+    expectEqual(source.unlockURL?.absoluteString, "https://1canmore.cn:5091/unlock", "unlockURL parsed")
+    check(source.payURL != nil, "payURL parsed")
+    check(source.iconURL != nil, "sourceicon parsed")
+    expectEqual(source.apps.count, 19, "fixture app count")
+
+    // type -> category mapping used by this source (1..5)
+    let categories = Set(source.apps.map { $0.category })
+    check(categories.contains(.app), "type 1 -> app")
+    check(categories.contains(.game), "type 2 -> game")
+    check(categories.contains(.media), "type 3 -> media")
+    check(categories.contains(.plugin), "type 4 -> plugin")
+    check(categories.contains(.tool), "type 5 -> tool")
+
+    // unlocked payload: every entry carries a download URL and lock == "0"
+    expectEqual(source.apps.filter { $0.downloadURL == nil }.count, 0, "all entries downloadable")
+    expectEqual(source.apps.filter { $0.isLocked }.count, 0, "no entry flagged locked")
+
+    let withoutIcon = source.apps.filter { $0.iconURL == nil }
+    check(withoutIcon.count > 0, "fixture keeps entries without iconURL")
+    check(withoutIcon.allSatisfy { !$0.name.isEmpty }, "icon-less entries still have a name for the fallback tile")
+
+    if let first = source.apps.first {
+        check(!first.version.isEmpty, "version parsed")
+        check(first.sizeBytes != nil && first.sizeBytes! > 0, "size parsed from a string")
+        check(first.updateDate != nil, "ISO8601 versionDate parsed")
+        check(first.downloadURL?.host == "1canmore.cn", "download host parsed")
+    }
+}
+
 // MARK: - Error paths
+
 
 
 log("\n[8] error paths")
