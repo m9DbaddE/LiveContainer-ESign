@@ -33,6 +33,9 @@ struct ESignSourceCardView: View {
     @State private var didRequestInitialUnlock = false
     /// Search scoped to this source's list.
     @State private var appSearchText = ""
+    /// Reference `_sourceNewsCarouselHeight`: the carousel keeps a fixed, scalable
+    /// height so expanding the news block never shifts the rows below it.
+    @ScaledMetric(relativeTo: .caption2) private var newsCarouselHeight: CGFloat = 96
 
     private var apps: [ESignApp] {
         store.sortedApps(for: entry)
@@ -383,6 +386,7 @@ struct ESignSourceCardView: View {
                         }
                     }
                 }
+                .frame(height: newsCarouselHeight)
             }
         }
     }
@@ -401,7 +405,7 @@ struct ESignSourceCardView: View {
                    !caption.isEmpty {
                     Text(caption)
                         .font(.caption2)
-                        .lineLimit(4)
+                        .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let date = item.date {
