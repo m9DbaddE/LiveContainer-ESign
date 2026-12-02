@@ -31064,6 +31064,22 @@
         }
       }
     },
+    "lc.sources.pause_download": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause download"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停下载"
+          }
+        }
+      }
+    },
     "lc.sources.permissions": {
       "localizations": {
         "en": {
@@ -31839,6 +31855,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在恢复解锁..."
+          }
+        }
+      }
+    },
+    "lc.sources.resume_download": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume download"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续下载"
           }
         }
       }

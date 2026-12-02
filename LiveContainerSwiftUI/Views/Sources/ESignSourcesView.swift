@@ -121,6 +121,11 @@ struct ESignSourcesView: View {
             unlockEntry = entry
         }
         .onAppear {
+            // A finished in-app download is handed to the installer exactly like a
+            // remote URL would be.
+            ESignDownloadManager.shared.onCompleted = { url in
+                notifyInstall(url)
+            }
             if sharedModel.selectedTab == .sources {
                 store.loadIfNeeded()
             }
@@ -399,11 +404,15 @@ struct ESignSourcesView: View {
                     errorMessage = "lc.sources.err_parse_failed".loc
                     return
                 }
-                notifyInstall(resolved)
+                var resolvedApp = app
+                resolvedApp.downloadURL = resolved
+                ESignDownloadManager.shared.start(app: resolvedApp, sourceURL: app.downloadURL)
             }
             return
         }
-        notifyInstall(url)
+        // Reference: the row owns the transfer (download / pause / resume / cancel)
+        // and only hands the finished file to the installer.
+        ESignDownloadManager.shared.start(app: app, sourceURL: app.downloadURL)
     }
 
     private func notifyInstall(_ url: URL) {

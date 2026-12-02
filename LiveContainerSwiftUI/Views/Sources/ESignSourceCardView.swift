@@ -458,7 +458,14 @@ struct ESignSourceCardView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 ForEach(items.prefix(visibleCount)) { app in
-                    ESignAppRowView(app: app, onInstall: { onInstall(app) }, onDetail: { onSelectApp(app) })
+                    ESignAppRowView(
+                        app: app,
+                        onInstall: { onInstall(app) },
+                        onDetail: { onSelectApp(app) },
+                        onPause: { ESignDownloadManager.shared.pause(app.id) },
+                        onResume: { ESignDownloadManager.shared.resume(app.id) },
+                        onCancel: { ESignDownloadManager.shared.cancel(app.id) }
+                    )
                         .onTapGesture { onSelectApp(app) }
                 }
                 Text("lc.sources.showing_count %@ %@".localizeWithFormat("\(visibleCount)", "\(items.count)"))
@@ -608,6 +615,15 @@ struct ESignAppRowView: View {
     let app: ESignApp
     var onInstall: () -> Void
     var onDetail: () -> Void = {}
+    var onPause: () -> Void = {}
+    var onResume: () -> Void = {}
+    var onCancel: () -> Void = {}
+
+    /// Only the visible rows subscribe, so progress updates do not redraw the whole
+    /// card (and never the whole catalog).
+    @ObservedObject private var downloads = ESignDownloadManager.shared
+
+    private var download: ESignDownloadManager.Download? { downloads.downloads[app.id] }
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -654,15 +670,7 @@ struct ESignAppRowView: View {
 
             Spacer(minLength: 6)
 
-            Button(action: onInstall) {
-                Text(app.downloadURL == nil ? "lc.sources.unlock".loc : "lc.sources.download".loc)
-                    .font(.footnote).bold()
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(Capsule().fill(Color.accentColor))
-            }
-            .buttonStyle(.plain)
+            trailingControls
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -696,6 +704,61 @@ struct ESignAppRowView: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter
+    }
+
+    /// Reference `SourceAppRow` action states: download / pause / resume / cancel,
+    /// driven by `SourceAppDrawingActionIntent`.
+    @ViewBuilder
+    private var trailingControls: some View {
+        switch download?.state {
+        case .downloading:
+            HStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .stroke(Color.secondary.opacity(0.2), lineWidth: 2.5)
+                    Circle()
+                        .trim(from: 0, to: max(0.02, download?.progress ?? 0))
+                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Image(systemName: "pause.fill").font(.system(size: 8, weight: .bold))
+                }
+                .frame(width: 26, height: 26)
+                .contentShape(Circle())
+                .onTapGesture { onPause() }
+                .accessibilityLabel("lc.sources.pause_download".loc)
+
+                rowIconButton("xmark", label: "lc.common.cancel") { onCancel() }
+            }
+        case .paused:
+            HStack(spacing: 6) {
+                rowIconButton("play.fill", label: "lc.sources.resume_download") { onResume() }
+                rowIconButton("xmark", label: "lc.common.cancel") { onCancel() }
+            }
+        case .failed:
+            rowIconButton("arrow.clockwise", label: "lc.sources.refresh") { onInstall() }
+        default:
+            Button(action: onInstall) {
+                Text(app.downloadURL == nil ? "lc.sources.unlock".loc : "lc.sources.download".loc)
+                    .font(.footnote).bold()
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(Color.accentColor))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func rowIconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Color.secondary.opacity(0.12)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label.loc)
     }
 
     private var metadataText: String {
