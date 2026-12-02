@@ -364,7 +364,10 @@ enum ESignLoader {
             throw ESignSourceError.httpStatus(host, 429)
         }
         do {
-            let (data, response) = try await session.data(for: request)
+            // Stream instead of buffering the whole body: the reference aborts a
+            // catalog as soon as it exceeds its bounded decode policy, and a 64 MB
+            // ceiling that is only checked after the fact does not bound anything.
+            let (bytes, response) = try await session.bytes(for: request)
             if let http = response as? HTTPURLResponse {
                 switch http.statusCode {
                 case 200...299:
@@ -378,7 +381,27 @@ enum ESignLoader {
                 case 500...599: throw ESignSourceError.serverApplication(host)
                 default: throw ESignSourceError.httpStatus(host, http.statusCode)
                 }
+                if http.expectedContentLength > 0,
+                   http.expectedContentLength > Int64(option.maximumPayloadSize) {
+                    throw ESignSourceError.payloadTooLarge(host)
+                }
             }
+
+            var data = Data()
+            data.reserveCapacity(1 << 20)
+            var chunk = [UInt8]()
+            chunk.reserveCapacity(64 * 1024)
+            for try await byte in bytes {
+                chunk.append(byte)
+                if chunk.count >= 64 * 1024 {
+                    data.append(contentsOf: chunk)
+                    chunk.removeAll(keepingCapacity: true)
+                    if data.count > option.maximumPayloadSize {
+                        throw ESignSourceError.payloadTooLarge(host)
+                    }
+                }
+            }
+            data.append(contentsOf: chunk)
             if data.count > option.maximumPayloadSize {
                 throw ESignSourceError.payloadTooLarge(host)
             }

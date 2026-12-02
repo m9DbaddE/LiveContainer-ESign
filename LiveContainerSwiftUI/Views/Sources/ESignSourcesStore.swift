@@ -151,6 +151,7 @@ final class ESignSourcesStore: ObservableObject {
     }
 
     func loadStoredSources() {
+        pruneCacheIfNeeded()
         if let stored = readStoredSources(), !stored.isEmpty {
             entries = stored.sorted { $0.sortOrder < $1.sortOrder }.map { makeEntry(from: $0) }
         } else {
@@ -667,6 +668,13 @@ final class ESignSourcesStore: ObservableObject {
 
     // MARK: - Cache
 
+    /// Disk budget of the catalog cache (reference: `SourceCacheDiskPolicy`).
+    /// Without these limits a handful of 11 MB catalogs fill the cache directory.
+    private static let cacheMaximumEntryCount = 24
+    private static let cacheMaximumTotalBytes = 96 * 1024 * 1024
+    private static let cacheMaximumEntryBytes = 32 * 1024 * 1024
+    private static let cacheMaximumAge: TimeInterval = 14 * 24 * 60 * 60
+
     func cachedData(for url: URL) -> Data? {
         guard let fileURL = cacheFileURL(for: url) else { return nil }
         return try? Data(contentsOf: fileURL)
@@ -674,12 +682,59 @@ final class ESignSourcesStore: ObservableObject {
 
     func storeCache(_ data: Data, for url: URL) {
         guard let fileURL = cacheFileURL(for: url) else { return }
+        guard data.count <= Self.cacheMaximumEntryBytes else {
+            try? FileManager.default.removeItem(at: fileURL)
+            return
+        }
         try? data.write(to: fileURL, options: .atomic)
+        pruneCacheIfNeeded()
+    }
+
+    /// Drops expired entries first, then the oldest ones until the count and byte
+    /// budgets are satisfied again.
+    func pruneCacheIfNeeded() {
+        guard let directory = cacheDirectoryURL() else { return }
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]
+        ) else { return }
+
+        struct CacheFile { let url: URL; let date: Date; let size: Int }
+        let now = Date()
+        var entries: [CacheFile] = files.compactMap { file in
+            guard let values = try? file.resourceValues(forKeys: Set(keys)),
+                  let date = values.contentModificationDate else { return nil }
+            return CacheFile(url: file, date: date, size: values.fileSize ?? 0)
+        }
+
+        for entry in entries where now.timeIntervalSince(entry.date) > Self.cacheMaximumAge {
+            try? FileManager.default.removeItem(at: entry.url)
+        }
+        entries.removeAll { now.timeIntervalSince($0.date) > Self.cacheMaximumAge }
+
+        entries.sort { $0.date < $1.date }
+        var total = entries.reduce(0) { $0 + $1.size }
+        while entries.count > Self.cacheMaximumEntryCount || total > Self.cacheMaximumTotalBytes {
+            guard let oldest = entries.first else { break }
+            try? FileManager.default.removeItem(at: oldest.url)
+            total -= oldest.size
+            entries.removeFirst()
+        }
     }
 
     func removeCache(for url: URL) {
         guard let fileURL = cacheFileURL(for: url) else { return }
         try? FileManager.default.removeItem(at: fileURL)
+    }
+
+    private func cacheDirectoryURL() -> URL? {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        guard let caches else { return nil }
+        let directory = caches.appendingPathComponent(cacheDirectoryName, isDirectory: true)
+        if !FileManager.default.fileExists(atPath: directory.path) {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        return directory
     }
 
     private func cacheFileURL(for url: URL) -> URL? {
