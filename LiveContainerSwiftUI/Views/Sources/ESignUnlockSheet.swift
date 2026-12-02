@@ -145,7 +145,16 @@ struct ESignUnlockSheet: View {
                         .frame(maxWidth: .infinity)
                     }
                     .disabled(isWorking || udid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    if entry?.unlockRecord != nil {
+                } footer: {
+                    Text("lc.sources.restore_unlock_hint".loc)
+                        .font(.caption2)
+                }
+
+                // The destructive clear lives in its own section: as a second row of
+                // the section above, its row separator was drawn with a leading inset
+                // and looked like a half line.
+                if entry?.unlockRecord != nil {
+                    Section {
                         Button(role: .destructive) {
                             if let urlString = entry?.stored.url {
                                 store.clearUnlock(urlString: urlString)
@@ -157,9 +166,6 @@ struct ESignUnlockSheet: View {
                                 .frame(maxWidth: .infinity)
                         }
                     }
-                } footer: {
-                    Text("lc.sources.restore_unlock_hint".loc)
-                        .font(.caption2)
                 }
             }
             .navigationTitle("lc.sources.unlock".loc)
