@@ -37,6 +37,81 @@ bool isSharedBundle = false;
 bool isSideStore = false;
 bool sideStoreExist = false;
 
+// MARK: - Bundled host plugins (LCGridLayout / LCFloatingMenu)
+//
+// They ship inside LiveContainer.app/Frameworks/ next to TweakLoader.dylib on
+// purpose: dyld only dlopens a dylib whose signature matches the loading process,
+// and re-signing tools (SideStore / AltStore) walk Frameworks/ and re-sign every
+// Mach-O there. A copy under a separate folder kept its ad-hoc `ldid -S` signature
+// and dlopen failed with "code signature invalid ... errno=1".
+//
+// They are linked into the global tweak folder so they show up in the Tweaks tab.
+// Nothing is loaded from here by LiveContainer itself: TweakLoader loads them
+// inside the guest process, after the guest has been signed.
+// Set `LCBundledPluginsDisabled = YES` to skip the linking entirely.
+
+static NSString *LCGlobalTweakFolder(void) {
+    if (isSharedBundle) {
+        NSURL *appGroupPath = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:[LCSharedUtils appGroupID]];
+        return [appGroupPath.path stringByAppendingPathComponent:@"LiveContainer/Tweaks"];
+    }
+    NSString *docPath = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].lastObject.path;
+    return [docPath stringByAppendingPathComponent:@"Tweaks"];
+}
+
+static NSString *LCBundledPluginSourceFolder(void) {
+    // Prefer Frameworks/ (re-signed together with the app); fall back to the old
+    // HostTweaks/ location so an already installed build keeps working.
+    NSString *frameworks = [lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks"];
+    if ([NSFileManager.defaultManager fileExistsAtPath:[frameworks stringByAppendingPathComponent:@"LCGridLayout.dylib"]]) {
+        return frameworks;
+    }
+    NSString *legacy = [lcMainBundle.bundlePath stringByAppendingPathComponent:@"HostTweaks"];
+    return [NSFileManager.defaultManager fileExistsAtPath:legacy] ? legacy : nil;
+}
+
+// Places the bundled plugins next to the user's tweaks the same way TweakLoader
+// itself is installed (see the TweakLoader.dylib symlink further down): the tweak
+// folder gets a symlink to LiveContainer.app/Frameworks/<name>. Signing it from the
+// Tweaks tab therefore signs the real bundle binary. Nothing is loaded here.
+static void LCInstallBundledPlugins(NSString *tweakFolder) {
+    if ([lcUserDefaults boolForKey:@"LCBundledPluginsDisabled"]) return;
+    NSString *sourceFolder = LCBundledPluginSourceFolder();
+    if (tweakFolder.length == 0 || sourceFolder.length == 0) return;
+    NSFileManager *fileManager = NSFileManager.defaultManager;
+    if (![fileManager fileExistsAtPath:tweakFolder]) {
+        [fileManager createDirectoryAtPath:tweakFolder withIntermediateDirectories:YES attributes:nil error:nil];
+    }
+    for (NSString *name in @[ @"LCGridLayout.dylib", @"LCFloatingMenu.dylib" ]) {
+        NSString *source = [sourceFolder stringByAppendingPathComponent:name];
+        if (![fileManager fileExistsAtPath:source]) continue;
+        NSString *destination = [tweakFolder stringByAppendingPathComponent:name];
+
+        struct stat info;
+        if (lstat(destination.fileSystemRepresentation, &info) == 0) {
+            if (!S_ISLNK(info.st_mode)) {
+                // A real file: either the user's signed copy or an older version.
+                // Never replace it.
+                continue;
+            }
+            char existing[PATH_MAX];
+            ssize_t length = readlink(destination.fileSystemRepresentation, existing, sizeof(existing) - 1);
+            if (length > 0) {
+                existing[length] = '\0';
+                if (strcmp(existing, source.fileSystemRepresentation) == 0) continue;
+            }
+            unlink(destination.fileSystemRepresentation);
+        }
+
+        NSError *error = nil;
+        if ([fileManager createSymbolicLinkAtPath:destination withDestinationPath:source error:&error]) {
+            NSLog(@"[LC] Linked bundled plugin %@ -> %@ (not loaded)", destination, source);
+        } else {
+            NSLog(@"[LC] Failed to link bundled plugin %@: %@", name, error);
+        }
+    }
+}
+
 @implementation NSUserDefaults(LiveContainer)
 + (instancetype)lcUserDefaults {
     return lcUserDefaults;
@@ -448,50 +523,9 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         symlink(target.UTF8String, tweakLoaderPath.UTF8String);
     }
 
-    // Bundled host plugins (LCGridLayout / LCFloatingMenu).
-    //
-    // They ship inside LiveContainer.app/Frameworks/ next to TweakLoader.dylib on
-    // purpose: dyld only dlopens a dylib whose signature matches the loading process,
-    // and re-signing tools (SideStore / AltStore) walk Frameworks/ and re-sign every
-    // Mach-O there. A copy under a separate folder kept its ad-hoc `ldid -S` signature
-    // and dlopen failed with "code signature invalid ... errno=1".
-    //
-    // At launch they are linked into the global tweak folder so they show up in the
-    // Tweaks tab, exactly like TweakLoader.dylib above. Nothing is loaded here:
-    // TweakLoader loads them inside the guest process, after the guest was signed.
-    // Set `LCBundledPluginsDisabled = YES` to skip the linking entirely.
-    if (![lcUserDefaults boolForKey:@"LCBundledPluginsDisabled"]) {
-        NSString *pluginBundlePath = NSBundle.mainBundle.bundlePath;
-        if ([pluginBundlePath hasSuffix:@"PlugIns/LiveProcess.appex"]) {
-            pluginBundlePath = pluginBundlePath.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
-        }
-        NSString *pluginSource = [pluginBundlePath stringByAppendingPathComponent:@"Frameworks"];
-        for (NSString *name in @[@"LCGridLayout.dylib", @"LCFloatingMenu.dylib"]) {
-            NSString *source = [pluginSource stringByAppendingPathComponent:name];
-            if (![fm fileExistsAtPath:source]) {
-                continue;
-            }
-            NSString *destination = [tweakFolder stringByAppendingPathComponent:name];
-            struct stat info;
-            if (lstat(destination.fileSystemRepresentation, &info) == 0) {
-                if (!S_ISLNK(info.st_mode)) {
-                    // A real file: either the user's signed copy or an older version.
-                    // Never replace it.
-                    continue;
-                }
-                char existing[PATH_MAX];
-                ssize_t length = readlink(destination.fileSystemRepresentation, existing, sizeof(existing) - 1);
-                if (length > 0) {
-                    existing[length] = '\0';
-                    if (strcmp(existing, source.fileSystemRepresentation) == 0) {
-                        continue;
-                    }
-                }
-            }
-            remove(destination.fileSystemRepresentation);
-            symlink(source.fileSystemRepresentation, destination.fileSystemRepresentation);
-        }
-    }
+    // Bundled host plugins (LCGridLayout / LCFloatingMenu) go into the same folder,
+    // so launching a guest never races the main-window pass below.
+    LCInstallBundledPlugins(tweakFolder);
 
     // If JIT is enabled, bypass library validation so we can load arbitrary binaries
     bool isJitEnabled = checkJITEnabled();
@@ -985,6 +1019,13 @@ int LiveContainerMain(int argc, char *argv[]) {
     if(sideStoreExist) {
         void* sideStoreHandle = dlopen("@executable_path/Frameworks/SideStoreSupport.framework/SideStoreSupport", RTLD_LAZY);
     }
+
+    // Link the bundled plugins into the tweak folder from the main app itself, so
+    // they are listed in the Tweaks tab on first launch instead of only after a
+    // guest has been started once.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        LCInstallBundledPlugins(LCGlobalTweakFolder());
+    });
 
     if ([lcUserDefaults boolForKey:@"LCLoadTweaksToSelf"]) {
         NSString *tweakFolder = nil;
