@@ -1,3 +1,12 @@
+> **源盒 · SourceBox 1.2** — 本仓库是 [LiveContainer](https://github.com/LiveContainer/LiveContainer) 的自定义构建：基线 `upstream/main` `5e25b29`（3.8.15），叠加软件源（AltStore / QNQ 源）模块与界面改造。
+>
+> - 显示名 **源盒**，产品名 `SourceBox`；Bundle ID 保持 `com.kdt.livecontainer`，覆盖安装不丢容器与数据
+> - 下载：[Releases](https://github.com/m9DbaddE/LiveContainer-ESign/releases)（未签名 IPA，需自行重签后安装）
+> - 插件源码固化在 `ThirdParty/`，版本见 `ThirdParty/SOURCES.json`（LCGridLayout `433bc9d` / LCFloatingMenu `db53c8a`，均为上游 HEAD）
+> - 源模块说明与对齐记录见 [ESIGN_PORT.md](./ESIGN_PORT.md)
+
+---
+
 <div align="center">
    <img width="217" height="217" src="./screenshots/livecontainer_icon.png" alt="Logo">
 </div>
