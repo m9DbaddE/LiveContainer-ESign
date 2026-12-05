@@ -8,6 +8,9 @@
 #include <mach-o/dyld.h>
 #include <mach-o/dyld_images.h>
 #include <objc/runtime.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <dlfcn.h>
 #include <execinfo.h>
@@ -443,6 +446,50 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         }
         NSString *target = [bundlePath stringByAppendingPathComponent:@"Frameworks/TweakLoader.dylib"];
         symlink(target.UTF8String, tweakLoaderPath.UTF8String);
+    }
+
+    // Bundled host plugins (LCGridLayout / LCFloatingMenu).
+    //
+    // They ship inside LiveContainer.app/Frameworks/ next to TweakLoader.dylib on
+    // purpose: dyld only dlopens a dylib whose signature matches the loading process,
+    // and re-signing tools (SideStore / AltStore) walk Frameworks/ and re-sign every
+    // Mach-O there. A copy under a separate folder kept its ad-hoc `ldid -S` signature
+    // and dlopen failed with "code signature invalid ... errno=1".
+    //
+    // At launch they are linked into the global tweak folder so they show up in the
+    // Tweaks tab, exactly like TweakLoader.dylib above. Nothing is loaded here:
+    // TweakLoader loads them inside the guest process, after the guest was signed.
+    {
+        NSString *pluginBundlePath = NSBundle.mainBundle.bundlePath;
+        if ([pluginBundlePath hasSuffix:@"PlugIns/LiveProcess.appex"]) {
+            pluginBundlePath = pluginBundlePath.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+        }
+        NSString *pluginSource = [pluginBundlePath stringByAppendingPathComponent:@"Frameworks"];
+        for (NSString *name in @[@"LCGridLayout.dylib", @"LCFloatingMenu.dylib"]) {
+            NSString *source = [pluginSource stringByAppendingPathComponent:name];
+            if (![fm fileExistsAtPath:source]) {
+                continue;
+            }
+            NSString *destination = [tweakFolder stringByAppendingPathComponent:name];
+            struct stat info;
+            if (lstat(destination.fileSystemRepresentation, &info) == 0) {
+                if (!S_ISLNK(info.st_mode)) {
+                    // A real file: either the user's signed copy or an older version.
+                    // Never replace it.
+                    continue;
+                }
+                char existing[PATH_MAX];
+                ssize_t length = readlink(destination.fileSystemRepresentation, existing, sizeof(existing) - 1);
+                if (length > 0) {
+                    existing[length] = '\0';
+                    if (strcmp(existing, source.fileSystemRepresentation) == 0) {
+                        continue;
+                    }
+                }
+            }
+            remove(destination.fileSystemRepresentation);
+            symlink(source.fileSystemRepresentation, destination.fileSystemRepresentation);
+        }
     }
 
     // If JIT is enabled, bypass library validation so we can load arbitrary binaries
