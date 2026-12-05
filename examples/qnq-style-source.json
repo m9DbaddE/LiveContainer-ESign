@@ -1,1 +1,36 @@
-{  "name": "示例 · 全能签字段风格",  "icon": "https://example.com/qnq-icon.png",  "desc": "演示全能签 / QNQ 常见字段命名（明文，未加密）。",  "gg": "本示例仅用于字段兼容性验证。",  "data": {    "list": [      {        "appname": "全能签示例应用",        "bundleid": "com.example.qnqapp",        "version": "3.0.1",        "downurl": "https://example.com/ipa/qnqapp-3.0.1.ipa",        "appicon": "https://example.com/icon/qnqapp.png",        "filesize": "48M",        "typename": "应用",        "upTime": "2026-11-25",        "isPay": 1,        "codeurl": "https://example.com/kami/qnqapp",        "imgs": [          "https://example.com/shot/qnqapp-1.png"        ]      },      {        "appname": "全能签示例游戏",        "bundleid": "com.example.qnqgame",        "version": "1.0.2",        "downurl": "https://example.com/ipa/qnqgame-1.0.2.ipa",        "appicon": "https://example.com/icon/qnqgame.png",        "filesize": 134217728,        "classify": "游戏",        "upTime": "2026-11-18",        "isPay": 0      }    ]  }}
+{
+  "name": "示例 · 全能签字段风格",
+  "icon": "https://example.com/qnq-icon.png",
+  "desc": "演示全能签 / QNQ 常见字段命名（明文，未加密）。",
+  "gg": "本示例仅用于字段兼容性验证。",
+  "data": {
+    "list": [
+      {
+        "appname": "全能签示例应用",
+        "bundleid": "com.example.qnqapp",
+        "version": "3.0.1",
+        "downurl": "https://example.com/ipa/qnqapp-3.0.1.ipa",
+        "appicon": "https://example.com/icon/qnqapp.png",
+        "filesize": "48M",
+        "typename": "应用",
+        "upTime": "2026-11-25",
+        "isPay": 1,
+        "codeurl": "https://example.com/kami/qnqapp",
+        "imgs": [
+          "https://example.com/shot/qnqapp-1.png"
+        ]
+      },
+      {
+        "appname": "全能签示例游戏",
+        "bundleid": "com.example.qnqgame",
+        "version": "1.0.2",
+        "downurl": "https://example.com/ipa/qnqgame-1.0.2.ipa",
+        "appicon": "https://example.com/icon/qnqgame.png",
+        "filesize": 134217728,
+        "classify": "游戏",
+        "upTime": "2026-11-18",
+        "isPay": 0
+      }
+    ]
+  }
+}
