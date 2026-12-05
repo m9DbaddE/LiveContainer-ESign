@@ -25,11 +25,10 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Prepare dependencies
-        run: |
-          bash .github/prepare_dependencies.sh
-          ls -la Dependencies || true
+        with:
+          # Upstream dropped .github/prepare_dependencies.sh and fetches its vendored
+          # dependencies as submodules (fishhook, litehook) instead.
+          submodules: recursive
 
       - name: Build archive
         run: |
