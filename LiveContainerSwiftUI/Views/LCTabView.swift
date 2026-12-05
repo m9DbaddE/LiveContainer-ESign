@@ -24,7 +24,7 @@ struct LCTabView: View {
     var body: some View {
         TabView(selection: $sharedModel.selectedTab) {
             if DataManager.shared.model.multiLCStatus != 2 {
-                LCSourcesView()
+                ESignSourcesView()
                     .tabItem {
                         Label("lc.tabView.sources".loc, systemImage: "books.vertical")
                     }

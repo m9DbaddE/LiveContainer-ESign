@@ -459,7 +459,8 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
     // At launch they are linked into the global tweak folder so they show up in the
     // Tweaks tab, exactly like TweakLoader.dylib above. Nothing is loaded here:
     // TweakLoader loads them inside the guest process, after the guest was signed.
-    {
+    // Set `LCBundledPluginsDisabled = YES` to skip the linking entirely.
+    if (![lcUserDefaults boolForKey:@"LCBundledPluginsDisabled"]) {
         NSString *pluginBundlePath = NSBundle.mainBundle.bundlePath;
         if ([pluginBundlePath hasSuffix:@"PlugIns/LiveProcess.appex"]) {
             pluginBundlePath = pluginBundlePath.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
